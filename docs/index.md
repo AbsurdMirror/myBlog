@@ -1,7 +1,7 @@
 ---
 title: 图解技术笔记
 status: published
-updated: 2026-11-04
+updated: 2026-12-07
 ---
 
 # 图解技术笔记
@@ -34,7 +34,9 @@ Layer 0 配图覆盖：整层结构、mHC 三步计算、RMSNorm、SWA 的窗口
 
 [阅读 Layer 2：从局部注意力到压缩稀疏注意力与 MoE](models/deepseek-v4.1-flash/04-layer2.md)
 
-Layer 1 展开 Engram；Layer 2 展开 Compressor、Indexer、Local / Global KV 与稀疏 Attention，并汇总参数、计算与显存。三篇正文均已发布，其余篇目逐步展开。
+[阅读 Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE](models/deepseek-v4.1-flash/05-layer3-7.md)
+
+Layer 1 展开 Engram；Layer 2 展开 Compressor、Indexer、Local / Global KV 与稀疏 Attention，并汇总参数、计算与显存。Layer 3～7 说明 Global KV 与检索索引的跨层复用。四篇正文均已发布，其余篇目逐步展开。
 
 ## 旧文归档
 

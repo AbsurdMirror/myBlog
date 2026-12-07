@@ -13,6 +13,7 @@
     "models/deepseek-v4.1-flash/02-layer0.md",
     "models/deepseek-v4.1-flash/03-layer1.md",
     "models/deepseek-v4.1-flash/04-layer2.md",
+    "models/deepseek-v4.1-flash/05-layer3-7.md",
     "legacy/index.md"
   ],
   "preview": [
@@ -29,6 +30,7 @@
     "models/deepseek-v4.1-flash/02-layer0.md",
     "models/deepseek-v4.1-flash/03-layer1.md",
     "models/deepseek-v4.1-flash/04-layer2.md",
+    "models/deepseek-v4.1-flash/05-layer3-7.md",
     "legacy/index.md"
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "revision": "5254448103b6254fc646dacbca1cbbf20e9216c1",
+  "checked": "2026-12-07",
+  "result": "pass",
+  "article_sha256": "b7b629c1e0307ee180e7bb6eeb53d7f799617f260fe197e84b0406f7d05ce362",
+  "per_layer": {
+    "parameters": 13754511990,
+    "weights_bytes": 7423022552,
+    "attention_parameters": 126617408,
+    "attention_weights_bytes": 160264704,
+    "ops_at_640_candidates": 839106906,
+    "million_token_owned_boundary_bytes": 7679235576
+  },
+  "figures": {
+    "assets/24_layer3_7_overview.png": "10099d68725f062ed8dfeacaed2124e0b50d2b943fd2188b3df7c6a27f7adeb3",
+    "assets/23_layer3_7_attention_reuse.png": "7dba1c59e4fd195450a896cb37b59103805f98b22280d770646f4f460209552a",
+    "assets/19_layer2_q_local_kv.png": "228ee456a6ce4fc6113c5d3cd5a2bd936fa3dda01b42feb9d263e6a0b45d5f99",
+    "assets/25_layer2_shared_kv_indices.png": "256b1fcb7cd9ba8242528ba3a33d88fbef847b4ad48999fe571bf6584f67132d",
+    "assets/20_layer0_swa_mask_sink_softmax.png": "3249e657b9c0aeda6fe8441bfbbf445e26192aa4b54a76d0c7b02720cbb6486b"
+  },
+  "checks": [
+    "official config and model bytes match fixed remote revision",
+    "Layer 2 KV/index source for every layer 3–7",
+    "independent parameter and byte derivation",
+    "arithmetic and Decode example",
+    "five figure assets inspected",
+    "desktop/mobile rendering and original-image viewer",
+    "published source and site link/hash checks"
+  ]
+}
