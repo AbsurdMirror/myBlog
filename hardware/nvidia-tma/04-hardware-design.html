@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>NVIDIA TMA（四）：TMA 硬件设计 · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
 <body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
-<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/04-hardware-design.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
-<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第四章tma-硬件设计">第四章：TMA 硬件设计</h1>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/04-hardware-design.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第四章tma-硬件设计">第四章：TMA 硬件设计</h1>
 <blockquote>
 <p>本文是 <a href="index.html">NVIDIA TMA 调研系列</a> 第四章。上一篇：<a href="03-blackwell-rubin-ptx.html">Blackwell 与 Rubin 的 TMA PTX 演进</a>。</p>
 </blockquote>
@@ -16,29 +16,29 @@
 <p><a href="https://seanzw.github.io/posts/gpu_dsm_bw/">H200 DSM/TMA 带宽逆向实验</a> 进一步测量了多个 SM 同时执行 TMA remote put 时的扩展性：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>活动 SM 数</th>
 <th>聚合吞吐</th>
 <th>每 SM 吞吐</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>2</td>
 <td>约 40.59 B/cycle</td>
 <td>约 20.29 B/SM-cycle</td>
 </tr>
-<tr class="even">
+<tr>
 <td>4</td>
 <td>约 82.02 B/cycle</td>
 <td>约 20.50 B/SM-cycle</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8</td>
 <td>约 164.30 B/cycle</td>
 <td>约 20.54 B/SM-cycle</td>
 </tr>
-<tr class="even">
+<tr>
 <td>16</td>
 <td>约 338.89 B/cycle</td>
 <td>约 21.18 B/SM-cycle</td>
@@ -55,45 +55,45 @@
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>模块</th>
 <th>主要功能</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>SM–TMA 接口（MIOC）</td>
 <td>连接 SM 与 TMA 请求流水线，接收 SM 发出的 memory access request</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Internal Request Queue</td>
 <td>缓存 tensor 与 non-tensor 请求，并选择下一项进入处理流水线</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Descriptor Cache</td>
 <td>按 descriptor 地址缓存最近使用的 tensor descriptor，并通过 GCC 从全局内存补充缺失项</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Setup Block</td>
 <td>合并 descriptor 字段与本次请求参数，计算派生信息并检查参数合法性</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Request Generator</td>
 <td>遍历多维 tensor 坐标，计算 global/shared 地址、处理 OOB，并生成内存子请求</td>
 </tr>
-<tr class="even">
+<tr>
 <td>GNIC Interface</td>
 <td>把生成的内存子请求发送到 L2/全局内存系统</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>GNIC Response Processor</td>
 <td>接收内存系统返回的数据与响应，推进 destination write 和请求完成处理</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Local SMEM Data Interface</td>
 <td>从本地 SMEM 读取源数据，或将 GNIC 返回的数据写入本地 SMEM</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Response Completion Circuit</td>
 <td>跟踪每个高层请求对应的未完成子请求，并在全部完成后生成完成事件</td>
 </tr>
@@ -121,17 +121,17 @@
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>请求类别</th>
 <th>请求携带的信息</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Tensor request</td>
 <td>携带 Tensor Map 描述符的全局地址，以及本次请求特有的 tensor 坐标或地址等参数</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Non-tensor request</td>
 <td>访问线性内存，不使用 Tensor Map 描述符；可直接携带 global-memory 地址、shared-memory 地址和传输大小</td>
 </tr>
@@ -176,21 +176,21 @@ mbarrier.expect_tx ... map-&gt;cpsize       // 软件封装读取后 64 B 中的
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>层级</th>
 <th>作用</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>L2</td>
 <td>保存从 global memory 读取或由 generic/global 路径写入的 descriptor 数据</td>
 </tr>
-<tr class="even">
+<tr>
 <td>GCC 管理的缓存</td>
 <td>constant/tensormap 访问路径中的中间缓存，并向 TMA-cache 提供 descriptor</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>TMA-cache</td>
 <td>按 descriptor 地址保存 TMAU 最近使用的硬件 descriptor</td>
 </tr>
@@ -205,39 +205,39 @@ mbarrier.expect_tx ... map-&gt;cpsize       // 软件封装读取后 64 B 中的
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>配置项</th>
 <th>GCC 管理的缓存</th>
 <th>TMA-cache</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>缓存对象</td>
 <td>constant/tensormap 访问路径中的数据</td>
 <td>硬件 tensor descriptor</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Cache line</td>
 <td>专利实施例为 256 B</td>
 <td>专利实施例为 64 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Tag</td>
 <td>未公开具体格式</td>
 <td>descriptor 的 global-memory 地址</td>
 </tr>
-<tr class="even">
+<tr>
 <td>容量与 entry 数</td>
 <td>未公开</td>
 <td>可以实现为 single-line 或 multi-line cache，具体容量未公开</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>组相联度与索引</td>
 <td>未公开</td>
 <td>未公开</td>
 </tr>
-<tr class="even">
+<tr>
 <td>归属范围</td>
 <td>TMA-cache 的上游缓存层级</td>
 <td>专利称为 local TMA-cache，并由本地 TMA cache-control 操作失效</td>
@@ -285,19 +285,19 @@ TMA 重新从上游取得 descriptor</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>方式</th>
 <th>提前量来源</th>
 <th>适用情况</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Request Queue look-ahead</td>
 <td>TMAU 检查队列中的下一项 tensor request</td>
 <td>请求已经进入 TMAU</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>prefetch.tensormap</code></td>
 <td>软件在真正提交 tensor copy 前显式预取</td>
 <td>软件能够更早确定下一份 Tensor Map</td>
@@ -336,21 +336,21 @@ Descriptor Cache ── desc ──┘</code></pre>
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>阶段</th>
 <th>职责</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>解析</td>
 <td>先独立译码指令，确定操作语义及 descriptor 类型；再按照该类型译码从 Descriptor Cache 取得的 descriptor bits</td>
 </tr>
-<tr class="even">
+<tr>
 <td>校验</td>
 <td>检查请求参数及其组合是否满足 TMAU 要求；失败时产生错误并丢弃请求</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>规范化</td>
 <td>合并输入并计算请求级派生参数，形成适合 Request Generator 迭代执行的 context</td>
 </tr>
@@ -371,29 +371,29 @@ Descriptor Cache ── desc ──┘</code></pre>
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>项目</th>
 <th>内容</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Tensor 请求输入</td>
 <td>Setup 生成的请求 context，包括已译码、校验和预处理的 descriptor 参数与指令参数</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Non-tensor 请求输入</td>
 <td>全局内存地址、共享内存地址和传输大小，可由 Request Queue 直接提供</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>远端请求输出</td>
 <td>发往 GNIC 的读、写或 reduction 子请求</td>
 </tr>
-<tr class="even">
+<tr>
 <td>本地请求输出</td>
 <td>以 local SMEM 为源时发出的 SMEM 读请求</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>完成信息</td>
 <td>本地 SMEM 源读完成由 scoreboard 跟踪；远端返回数据或 write ACK 经 GNIC Response Processor 更新完成状态</td>
 </tr>
@@ -469,24 +469,24 @@ Local SMEM Data Interface ─data┘                              ↓
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>响应类型</th>
 <th>输入</th>
 <th>输出</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>读数据响应</td>
 <td>请求标识、读数据、错误状态及目的 SMEM 元数据</td>
 <td>本地 SMEM 写请求，以及对应的完成状态</td>
 </tr>
-<tr class="even">
+<tr>
 <td>写完成响应</td>
 <td>请求标识、write ACK 或写完成状态</td>
 <td>Response Completion Circuit 的完成更新</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>错误响应</td>
 <td>请求标识和错误信息</td>
 <td>对应请求的错误及完成状态</td>
@@ -531,19 +531,19 @@ GNIC read response → local SMEM write</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>数据方向</th>
 <th>输入</th>
 <th>输出</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Local SMEM 作为源</td>
 <td>Request Generator 生成的本地 SMEM 地址、访问大小及控制信息</td>
 <td>SMEM 读数据送入 TMA write-data path；源读完成状态送入 scoreboard</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Local SMEM 作为目的</td>
 <td>内存系统直接送达的数据，或 GNIC Response Processor 提供的读响应数据，以及目的 SMEM 地址和写入控制信息</td>
 <td>SMEM 写入；目的端完成状态更新至对应 barrier 或同步通路</td>
@@ -574,21 +574,21 @@ GNIC read response → local SMEM write</code></pre>
 <h4 id="输入输出-4">1. 输入输出</h4>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>项目</th>
 <th>内容</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>跟踪对象</td>
 <td>Request Generator 生成并经 GNIC 发出的内存请求</td>
 </tr>
-<tr class="even">
+<tr>
 <td>完成信息输入</td>
 <td>GNIC Response Processor 接收的内存系统响应</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>输出</td>
 <td>TMA transaction completion</td>
 </tr>
@@ -691,34 +691,34 @@ mbarrier的tx-count减少</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>层级</th>
 <th>节点</th>
 <th>原有作用</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>TPC</td>
 <td><code>TPCARB</code></td>
 <td>仲裁同一 TPC内两个 SM的外发请求</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CPC接入侧</td>
 <td><code>GPCARB-IG</code></td>
 <td>汇集该 CPC内多个 TPC/SM的请求，并选择后续路径</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>GPC内部</td>
 <td><code>GXBAR</code></td>
 <td>连接同一 GPC内不同 CPC，用于 SM-to-SM通信</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CPC目标侧</td>
 <td><code>GPCARB-EG</code></td>
 <td>将返回数据或 SM-to-SM数据分发至具体 SM</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>GPC与L2之间</td>
 <td>Request/Response Crossbar</td>
 <td>在 GPC与分布式 L2 slice之间传输请求和响应</td>
@@ -757,37 +757,37 @@ mbarrier的tx-count减少</code></pre>
 <p>Multicast请求还需要携带：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>Multicast 字段</th>
 <th>作用</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>目标 CTA mask</td>
 <td>指定 cluster内接收数据的 CTA</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CGA ID</td>
 <td>标识目标 CTA所属的 cluster</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Data SMEM offset</td>
 <td>指定数据在各目标 CTA SMEM中的写入偏移</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Barrier offset</td>
 <td>指定各目标 CTA中 mbarrier的位置</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Source SM ID</td>
 <td>指定 ACK返回的发起端</td>
 </tr>
-<tr class="even">
+<tr>
 <td>ACK phase ID</td>
 <td>区分不同阶段的在途异步事务</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>数据处理参数</td>
 <td>指定 swizzle、zero-fill等写入处理</td>
 </tr>
@@ -848,17 +848,17 @@ mbarrier的tx-count减少</code></pre>
 <p>Bulk async-group 的硬件实现包含两个部分：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>部分</th>
 <th>作用</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Group 完成判定</td>
 <td>判断一个已提交 group 中的 TMA 操作是否全部完成</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Group 数量维护</td>
 <td>记录仍未完成的 group 数量，并实现 <code>wait_group N</code></td>
 </tr>
@@ -907,17 +907,17 @@ mbarrier的tx-count减少</code></pre>
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>所等待 group 的完成条件</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.wait_group.read N</code></td>
 <td>Tensor Map 和源数据已经读取完成，源缓冲区可以复用</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.wait_group N</code></td>
 <td>整个操作完成，包括目的写入及写入结果对执行线程可见</td>
 </tr>
@@ -1020,39 +1020,39 @@ cp.async.bulk.wait_group N → DEPBAR.LE SB0, N</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>PTX</th>
 <th>SASS</th>
 <th>硬件行为</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensormap.replace...global</code></td>
 <td><code>LDG</code>、<code>STG</code>、<code>LOP3</code>、<code>SHF</code> 等组合</td>
 <td>向 global memory（L2/HBM）指定地址写入数据</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>fence.proxy.tensormap::generic.release.scope</code></td>
 <td><code>MEMBAR.GL</code>（专利实施例）</td>
 <td>等待当前线程在该指令之前发出的 generic global 写入推进到 L2</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>tensormap.replace...shared::cta</code></td>
 <td><code>LDS</code>、<code>STS</code>、<code>LOP3</code>、<code>SHF</code> 等组合</td>
 <td>向当前 CTA 的 shared memory 指定地址写入数据</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensormap.cp_fenceproxy.global.shared::cta.tensormap::generic.release.gpu.sync.aligned</code></td>
 <td><code>LDS</code> + <code>ATOMG.E.EXCH.STRONG.GPU</code>，以及地址计算等辅助指令</td>
 <td>Warp 以每 lane 4 B 将 shared memory 中的 128 B 强序写入 global memory，并建立 GPU 范围的可见性</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>fence.proxy.tensormap::generic.acquire.scope [addr], 128</code></td>
 <td><code>UTMACCTL.IV</code></td>
 <td>无效指定 128 B 地址范围在 GCC 与当前消费端 TMA-cache 中的缓存项</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.tensor...</code></td>
 <td><code>UTMALDG</code>、<code>UTMASTG</code>、<code>UTMAREDG</code> 等</td>
 <td>查询 TMA-cache；miss 时经 GCC/L2 重新取得指定地址的数据，并据此展开 TMA 请求</td>

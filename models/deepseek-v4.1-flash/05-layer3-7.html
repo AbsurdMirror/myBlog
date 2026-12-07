@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
+<body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="../../hardware/nvidia-tma/index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="../../hardware/nvidia-tma/01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="../../hardware/nvidia-tma/02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="../../hardware/nvidia-tma/03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="../../hardware/nvidia-tma/04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="../../hardware/nvidia-tma/address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="../../hardware/nvidia-tma/swizzle.html">NVIDIA Swizzle 分析</a><a href="../../hardware/nvidia-tma/references.html">NVIDIA TMA 调研参考资料索引</a><a href="index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/models/deepseek-v4.1-flash/05-layer3-7.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="../../hardware/nvidia-tma/index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="../../hardware/nvidia-tma/01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="../../hardware/nvidia-tma/02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="../../hardware/nvidia-tma/03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="../../hardware/nvidia-tma/04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="../../hardware/nvidia-tma/address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="../../hardware/nvidia-tma/swizzle.html">NVIDIA Swizzle 分析</a><a href="../../hardware/nvidia-tma/references.html">NVIDIA TMA 调研参考资料索引</a><a href="index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="layer-37共享压缩-kv-的稀疏注意力与-moe">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</h1>
+<h2 id="layer-37-总览">1. Layer 3～7 总览</h2>
+<p>Layer 3～7 中的每一层从上一层接收：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>X</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>4</mn><mo>,</mo><mn>5120</mn><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(BF16)</mtext><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>p</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">x</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(FP32)</mtext><mi>.</mi></mrow><annotation encoding="application/x-tex">
+X_{\mathrm{in}}:[B,S,4,5120]\quad\text{(BF16)},
+\qquad
+p_{\mathrm{next}}:[B,S,4]\quad\text{(FP32)}.
+</annotation></semantics></math></p>
+<p>其中 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>X</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><annotation encoding="application/x-tex">X_{\mathrm{in}}</annotation></semantics></math> 是四路残差，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">x</mi><mi mathvariant="normal">t</mi></mrow></msub><annotation encoding="application/x-tex">p_{\mathrm{next}}</annotation></semantics></math> 是上一层 MoE 侧 mHC 生成的下一次汇聚系数。</p>
+<p>每层向下一层输出：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>X</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>4</mn><mo>,</mo><mn>5120</mn><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(BF16)</mtext><mo>,</mo><mspace width="2.0em"></mspace><mrow><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">_</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi></mrow><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(FP32)</mtext><mi>.</mi></mrow><annotation encoding="application/x-tex">
+X_{\mathrm{out}}:[B,S,4,5120]\quad\text{(BF16)},
+\qquad
+\mathrm{ffn\_pre}:[B,S,4]\quad\text{(FP32)}.
+</annotation></semantics></math></p>
+<p>其中 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>X</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><annotation encoding="application/x-tex">X_{\mathrm{out}}</annotation></semantics></math> 是本层更新后的四路残差，<code>ffn_pre</code> 是本层 MoE 侧 mHC 生成的汇聚系数，作为下一层的 <code>pre_next</code>。Layer 3 的输入来自 Layer 2，Layer 7 的输出交给 Layer 8。</p>
+<p>单层完整数据流为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><menclose notation="box"><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>X</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>,</mo><msub><mi>p</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">x</mi><mi mathvariant="normal">t</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mrow><mi mathvariant="normal">L</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow><mspace width="0.222em"></mspace><mi>l</mi><mspace width="0.222em"></mspace><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">k</mi></mrow><mo>→</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>X</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>,</mo><mrow><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">_</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow></menclose><mspace width="2.0em"></mspace><mi>l</mi><mo>=</mo><mn>3</mn><mo>,</mo><mi>…</mi><mo>,</mo><mn>7</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\boxed{
+(X_{\mathrm{in}},p_{\mathrm{next}})
+\rightarrow \mathrm{Layer}\ l\ \mathrm{Block}
+\rightarrow (X_{\mathrm{out}},\mathrm{ffn\_pre})
+}
+\qquad l=3,\ldots,7.
+</annotation></semantics></math></p>
+<p><img src="assets/24_layer3_7_overview.png?v=10099d68725f" alt="图 1：Layer 3～7 通用单层总览，图中 l 为 3～7 的层编号" /></p>
+<p>Layer 3～7 依次执行 Attention 和 MoE，两侧均通过 mHC 完成四路残差的汇聚与融合。相比 Layer 2，橙色 Sparse Attention 框内不再执行 Compressor 和 Indexer，而是复用 Layer 2 的 Global KV 与检索索引；Q、Local KV 和注意力计算仍由本层完成。各步骤的作用及其与前文的关系如下；各层使用独立参数。</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>步骤</th>
+<th>Layer 3～7 的行为</th>
+<th>与前文的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. mHC 混合系数生成</td>
+<td>根据输入四路残差，生成 Attention 侧混合系数</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>2. mHC 汇聚</td>
+<td>使用 <code>pre_next</code>，将输入四路残差汇聚为单路特征</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>3. RMSNorm</td>
+<td>对单路特征归一化，得到 Attention 输入</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>4. Sparse Attention</td>
+<td>使用本层生成的 Q、Local KV，以及 Layer 2 提供的 Global KV 和检索索引，计算注意力并输出单路特征</td>
+<td>本文重点展开</td>
+</tr>
+<tr>
+<td>5. mHC 残差融合</td>
+<td>使用 Attention 侧混合系数，将 Attention 输出与四路残差融合，得到更新后的四路残差</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>6. mHC 混合系数生成</td>
+<td>根据更新后的四路残差，生成 MoE 侧混合系数</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>7. mHC 汇聚</td>
+<td>使用 <code>attn_pre</code>，将更新后的四路残差汇聚为单路特征</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>8. RMSNorm</td>
+<td>对单路特征归一化，得到 MoE 输入</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>9. MoE FFN</td>
+<td>接收归一化后的输入，经专家路由与前馈计算，输出单路特征</td>
+<td>与 Layer 2 相同</td>
+</tr>
+<tr>
+<td>10. mHC 残差融合</td>
+<td>使用 MoE 侧混合系数，将 MoE 输出与四路残差融合，得到本层输出四路残差</td>
+<td>与 Layer 2 相同</td>
+</tr>
+</tbody>
+</table>
+<h2 id="压缩稀疏-attention-的复用路径">2. 压缩稀疏 Attention 的复用路径</h2>
+<p>Layer 3～7 沿用 Layer 2 的压缩稀疏 Attention。本层独立生成 Q 与 Local KV，Global KV 和检索索引直接复用 Layer 2 的结果，再完成合并、注意力计算与输出投影。</p>
+<p><img src="assets/23_layer3_7_attention_reuse.png?v=7dba1c59e4fd" alt="图 2：Layer 3～7 相对 Layer 2 的 Attention 路径，灰显不执行的压缩与检索分支" /></p>
+<p>图中沿用 <a href="04-layer2.html#压缩稀疏-attention">Layer 2 Attention 总图</a> 的构图。灰色模块及灰色虚线仅作对照，不在本层执行；橙色 KV / 索引组织模块读取 Layer 2 的共享结果，保留本层合并和逻辑 Gather。</p>
+<p>灰色 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>Q</mi><mi>r</mi></msub><annotation encoding="application/x-tex">Q_r</annotation></semantics></math> 只表示送往 Indexer 的支路不再执行，本层 Q 的生成仍经过这一中间结果。</p>
+<p>下文按数据流展开：</p>
+<ul>
+<li><strong>2.1 Q 与 Local KV 生成</strong>：说明本层独立生成与 Local Cache 更新，算法沿用 Layer 2。</li>
+<li><strong>2.2 Local 与 Global KV 及索引合并</strong>：说明共享输入的来源、本层合并与逻辑 Gather。</li>
+<li><strong>2.3 稀疏注意力计算与输出</strong>：沿用 Layer 2 的计算过程，各层独立计算。</li>
+<li><strong>2.4 Attention 资源分析</strong>：统计每层的参数、计算量、驻留空间与拼接访存。</li>
+</ul>
+<h3 id="q-与-local-kv-生成">2.1 Q 与 Local KV 生成</h3>
+<p><img src="assets/19_layer2_q_local_kv.png?v=228ee456a6ce" alt="图 3：复用 Layer 2 第 2.1 节的 Q 与 Local KV 生成示意" /></p>
+<p>Q 与 Local KV 的生成算法、张量 shape 和 RoPE 配置均与 <a href="04-layer2.html#q-与-local-kv-生成的差异">Layer 2 第 2.1 节</a> 相同，各层使用独立参数并更新各自的 Local KV Cache。</p>
+<h3 id="local-与-global-kv-及索引合并">2.2 Local 与 Global KV 及索引合并</h3>
+<p><img src="assets/25_layer2_shared_kv_indices.png?v=256b1fcb7cd9" alt="图 4：Layer 3～7 的 KV 与索引合并，灰色为 Layer 2 已完成的路径，橙色为共享输入" /></p>
+<p>相比 <a href="04-layer2.html#local-与-global-kv-及索引合并">Layer 2 第 2.4 节</a>，本层不再执行 Global KV 更新，Indexer 也不再运行，而是直接读取 Layer 2 共享的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><msub><mi>V</mi><mi>G</mi></msub></mrow><annotation encoding="application/x-tex">KV_G</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>I</mi><mi>G</mi></msub><annotation encoding="application/x-tex">I_G</annotation></semantics></math>。图中灰色路径已由 Layer 2 完成，橙色为共享输入，绿色为本层仍执行的算子。</p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><msub><mi>V</mi><mi>G</mi></msub></mrow><annotation encoding="application/x-tex">KV_G</annotation></semantics></math> 是 Layer 2 完成 RoPE、量化模拟和缓存更新后的完整有效 Global 历史；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>I</mi><mi>G</mi></msub><annotation encoding="application/x-tex">I_G</annotation></semantics></math> 是 Layer 2 的 Indexer 为本次 Query 生成的检索索引：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><msub><mi>V</mi><mi>G</mi></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><msub><mi>S</mi><mi>G</mi></msub><mo>,</mo><mn>512</mn><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(BF16)</mtext><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>I</mi><mi>G</mi></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mi>k</mi><mo stretchy="false" form="postfix">]</mo><mspace width="1.0em"></mspace><mtext mathvariant="normal">(INT32)</mtext><mo>,</mo><mspace width="2.0em"></mspace><mi>k</mi><mo>=</mo><mrow><mi>min</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>512</mn><mo>,</mo><msub><mi>S</mi><mi>G</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">
+KV_G:[B,S_G,512]\quad\text{(BF16)},
+\qquad I_G:[B,S,k]\quad\text{(INT32)},
+\qquad k=\min(512,S_G).
+</annotation></semantics></math></p>
+<p>其中 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mi>G</mi></msub><annotation encoding="application/x-tex">S_G</annotation></semantics></math> 为有效压缩历史长度。共享的是 Local / Global 合并前的结果；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>I</mi><mi>G</mi></msub><annotation encoding="application/x-tex">I_G</annotation></semantics></math> 已按位置排序并包含 Local 数据源长度偏移，无效槽为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>，本层无需再次添加偏移。<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/5254448103b6254fc646dacbca1cbbf20e9216c1/inference/model.py#L723-L779">官方共享实现</a></p>
+<p>本层的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><msub><mi>V</mi><mi>L</mi></msub></mrow><annotation encoding="application/x-tex">KV_L</annotation></semantics></math> 和 Local 索引仍由本层提供，再与共享结果完成合并和逻辑 Gather。合并顺序、索引读取算法及 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mrow><mi mathvariant="normal">w</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><annotation encoding="application/x-tex">C_{\mathrm{win}}</annotation></semantics></math>、Mask 的输出 shape 均与 <a href="04-layer2.html#数据源与访问索引合并">Layer 2 第 2.4.2～2.4.3 节</a>相同，不再重复推导。</p>
+<h3 id="稀疏注意力计算与输出">2.3 稀疏注意力计算与输出</h3>
+<p><img src="assets/20_layer0_swa_mask_sink_softmax.png?v=3249e657b9c0" alt="图 5：复用 Layer 2 第 2.5 节的注意力计算示意；图中 128-token SWA mask 仅对应 Local 分支，Global 有效性由共享索引保证" /></p>
+<p>本步骤的计算算法、张量 shape 和候选长度上限均与 <a href="04-layer2.html#稀疏注意力计算与输出">Layer 2 第 2.5 节</a>相同。各层使用本层的 Q 和合并后的候选 KV 独立计算注意力，并使用各自的输出投影参数生成输出。</p>
+<h3 id="attention-资源分析">2.4 Attention 资源分析</h3>
+<p>本节按 Layer 3～7 每层统计，从 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>5120</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">X:[B,S,5120]</annotation></semantics></math> 到 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>5120</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">O:[B,S,5120]</annotation></semantics></math> 的完整 Attention，包括 2.1—2.3，不含入口 mHC、5120 维 RMSNorm 和 MoE。统计口径沿用 <a href="04-layer2.html#attention-资源分析">Layer 2 第 2.6 节</a>。</p>
+<h4 id="参数量与权重驻留">2.4.1 参数量与权重驻留</h4>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">逻辑参数量</th>
+<th style="text-align: right;">权重及 scale 字节数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q / Local KV 生成</td>
+<td style="text-align: right;">51,119,872</td>
+<td style="text-align: right;">51,171,584</td>
+</tr>
+<tr>
+<td>KV 与索引合并及 Gather</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Attention Sink 与输出投影</td>
+<td style="text-align: right;">75,497,536</td>
+<td style="text-align: right;">109,093,120</td>
+</tr>
+<tr>
+<td><strong>每层合计</strong></td>
+<td style="text-align: right;"><strong>126,617,408</strong></td>
+<td style="text-align: right;"><strong>160,264,704</strong></td>
+</tr>
+</tbody>
+</table>
+<p>每层权重驻留约为 <strong>152.840 MiB</strong>。相比 Layer 2，省去 Compressor 和 Indexer 的 10,715,776 个参数、26,679,552 Byte 权重及 scale；其余权重仍由各层独立持有。</p>
+<h4 id="前向计算量">2.4.2 前向计算量</h4>
+<p>加、减、乘各计一次；除法、exp、比较、rsqrt、量化和索引操作不并入主项。记 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>L</mi><mo accent="true">¯</mo></mover><annotation encoding="application/x-tex">\overline L</annotation></semantics></math> 为每个 Query 实际参与 Attention 的平均有效 KV 数，最多为 640。每层计算量为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><menclose notation="box"><mrow><msub><mi>C</mi><mrow><mi mathvariant="normal">A</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>=</mo><mi>B</mi><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mn>253182466</mn><mo>+</mo><mn>131200</mn><mover><mi>L</mi><mo accent="true">¯</mo></mover><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow></menclose><annotation encoding="application/x-tex">
+\boxed{C_{\mathrm{Attention}}=BS(253182466+131200\overline L).}
+</annotation></semantics></math></p>
+<p>当 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>L</mi><mo accent="true">¯</mo></mover><mo>=</mo><mn>640</mn></mrow><annotation encoding="application/x-tex">\overline L=640</annotation></semantics></math> 时，每层每 token 为 <strong>337,150,466</strong> 次加 / 减 / 乘。共享索引省去了重新检索，但每层仍独立计算 Q 与候选 KV 的点积、Sink Softmax、加权汇聚及输出投影。</p>
+<p>相对 Layer 2，在相同有效候选数、且已有压缩历史 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>G</mi></msub><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">S_G&gt;0</annotation></semantics></math> 时，每层省去 Compressor、Indexer 和新增 Global KV RoPE 的计算：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><menclose notation="box"><mrow><mi mathvariant="normal">Δ</mi><mi>C</mi><mo>=</mo><mn>21300224</mn><mi>B</mi><mi>S</mi><mo>+</mo><mn>136962</mn><mi>B</mi><msub><mi>S</mi><mrow><mi mathvariant="normal">c</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">m</mi><mi mathvariant="normal">p</mi></mrow></msub><mo>+</mo><mn>8223</mn><mi>B</mi><mi>S</mi><msub><mi>S</mi><mi>G</mi></msub><mi>.</mi></mrow></menclose><annotation encoding="application/x-tex">
+\boxed{\Delta C=21300224BS+136962BS_{\mathrm{comp}}+8223BS S_G.}
+</annotation></semantics></math></p>
+<p>其中 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mrow><mi mathvariant="normal">c</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">m</mi><mi mathvariant="normal">p</mi></mrow></msub><annotation encoding="application/x-tex">S_{\mathrm{comp}}</annotation></semantics></math> 为 Layer 2 本次新增压缩 KV 数，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mi>G</mi></msub><annotation encoding="application/x-tex">S_G</annotation></semantics></math> 为累计有效压缩历史长度。若 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>G</mi></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">S_G=0</annotation></semantics></math>，Layer 2 本身也跳过 Indexer，节省量为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10484736</mn><mi>B</mi><mi>S</mi></mrow><annotation encoding="application/x-tex">10484736BS</annotation></semantics></math>。此外，本层不再执行压缩组内 Softmax、Indexer 的 ReLU、Top-K 和排序。</p>
+<p>以上为数学前向计数，不等同于内核实际指令数，未计入在线 Softmax 分块重标定等执行开销。</p>
+<h4 id="required-global-memory-理论下界">2.4.3 Required Global Memory 理论下界</h4>
+<p>按最大 batch <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>B</mi><mi>max</mi></msub><annotation encoding="application/x-tex">B_{\max}</annotation></semantics></math> 和最大原始 token 历史容量 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mi>max</mi></msub><annotation encoding="application/x-tex">S_{\max}</annotation></semantics></math> 预分配，每层独占的持久状态为：</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>Shape / dtype</th>
+<th style="text-align: right;">字节数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local KV Cache</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msub><mi>B</mi><mi>max</mi></msub><mo>,</mo><mn>128</mn><mo>,</mo><mn>512</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[B_{\max},128,512]</annotation></semantics></math> BF16</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>131072</mn><msub><mi>B</mi><mi>max</mi></msub></mrow><annotation encoding="application/x-tex">131072B_{\max}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>RoPE 表</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msub><mi>S</mi><mi>max</mi></msub><mo>,</mo><mn>32</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[S_{\max},32]</annotation></semantics></math> Complex64</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>256</mn><msub><mi>S</mi><mi>max</mi></msub></mrow><annotation encoding="application/x-tex">256S_{\max}</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>BF16 输入 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math> 和输出 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math> 分别保留，边界空间合计为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>20480</mn><mi>B</mi><mi>S</mi></mrow><annotation encoding="application/x-tex">20480BS</annotation></semantics></math> Byte。内部张量按理想融合处理，本层权重、独占状态与 Attention 输入输出的驻留下界为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><menclose notation="box"><mrow><msub><mi>M</mi><mrow><mi mathvariant="normal">A</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">n</mi><mo mathvariant="normal">,</mo><mi mathvariant="normal">o</mi><mi mathvariant="normal">w</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi><mo mathvariant="normal">,</mo><mi mathvariant="normal">m</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>=</mo><mn>160264704</mn><mo>+</mo><mn>131072</mn><msub><mi>B</mi><mi>max</mi></msub><mo>+</mo><mn>256</mn><msub><mi>S</mi><mi>max</mi></msub><mo>+</mo><mn>20480</mn><mi>B</mi><mi>S</mi><mspace width="1.0em"></mspace><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi></mrow><mi>.</mi></mrow></menclose><annotation encoding="application/x-tex">
+\boxed{
+M_{\mathrm{Attention,owned,min}}
+=160264704+131072B_{\max}+256S_{\max}+20480BS
+\quad\mathrm{Byte}.
+}
+</annotation></semantics></math></p>
+<p>该式只统计本层新增驻留，执行时还需读取 Layer 2 已持有的共享输入：</p>
+<table>
+<colgroup>
+<col style="width: 30%" />
+<col style="width: 40%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr>
+<th>共享输入</th>
+<th style="text-align: right;">字节数</th>
+<th>计数归属</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Global KV Cache</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1024</mn><msub><mi>B</mi><mi>max</mi></msub><mo stretchy="false" form="prefix">⌊</mo><msub><mi>S</mi><mi>max</mi></msub><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">⌋</mo></mrow><annotation encoding="application/x-tex">1024B_{\max}\lfloor S_{\max}/2\rfloor</annotation></semantics></math></td>
+<td>Layer 2 的预分配缓存，只计一次</td>
+</tr>
+<tr>
+<td>本次 Query 的 Global 索引 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>I</mi><mi>G</mi></msub><annotation encoding="application/x-tex">I_G</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>B</mi><mi>S</mi><mi>k</mi></mrow><annotation encoding="application/x-tex">4BSk</annotation></semantics></math></td>
+<td>Layer 2 发布的共享结果，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mrow><mi>min</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>512</mn><mo>,</mo><msub><mi>S</mi><mi>G</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">k=\min(512,S_G)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>若统计本层执行所依赖的全部上述数据，需将共享输入加到独占下界上；统计多层时，共享输入只计一份。Index Key Cache 和 Compressor 状态仍归 Layer 2，本层不直接访问。共享结果的引用和有效切片不再复制一份缓存。<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/5254448103b6254fc646dacbca1cbbf20e9216c1/inference/model.py#L655-L779">官方缓存与共享实现</a></p>
+<p>这里使用单路 Attention 的输入输出边界，不计整层四路残差；实际物化的临时张量另计。</p>
+<h4 id="临时空间与拼接访存">2.4.4 临时空间与拼接访存</h4>
+<p>本层不再生成 Indexer 全历史评分，但仍按 <a href="04-layer2.html#临时空间与拼接访存">Layer 2 第 2.6.4 节</a>的方式拼接完整 KV 数据源和访问索引。记 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mi>L</mi></msub><annotation encoding="application/x-tex">S_L</annotation></semantics></math> 为 Local 数据源长度，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>k</mi><mi>L</mi></msub><mo>≤</mo><mn>128</mn></mrow><annotation encoding="application/x-tex">k_L\le128</annotation></semantics></math> 为每个 Query 的 Local 候选槽数，两次拼接新增的输出空间为：</p>
+<table>
+<thead>
+<tr>
+<th>临时量</th>
+<th style="text-align: right;">字节数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>拼接后的 KV 数据源</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1024</mn><mi>B</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>S</mi><mi>L</mi></msub><mo>+</mo><msub><mi>S</mi><mi>G</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">1024B(S_L+S_G)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>拼接后的访问索引</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>B</mi><mi>S</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>k</mi><mi>L</mi></msub><mo>+</mo><mi>k</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">4BS(k_L+k)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>完整读取输入、写出结果各一次，对应逻辑读写量为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mrow><mi mathvariant="normal">C</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>=</mo><mn>2048</mn><mi>B</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>S</mi><mi>L</mi></msub><mo>+</mo><msub><mi>S</mi><mi>G</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mn>8</mn><mi>B</mi><mi>S</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>k</mi><mi>L</mi></msub><mo>+</mo><mi>k</mi><mo stretchy="false" form="postfix">)</mo><mspace width="1.0em"></mspace><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi></mrow><mi>.</mi></mrow><annotation encoding="application/x-tex">
+T_{\mathrm{Concat}}
+=2048B(S_L+S_G)+8BS(k_L+k)
+\quad\mathrm{Byte}.
+</annotation></semantics></math></p>
+<p>共享 Global KV 不会为五层各复制一份持久缓存，但参考实现会在五层分别执行拼接，读写量按五次累计。各层临时量的生命周期不同，不能将五份输出体积直接相加作为峰值显存。</p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mrow><mi mathvariant="normal">w</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><annotation encoding="application/x-tex">C_{\mathrm{win}}</annotation></semantics></math> 由 Attention 内核按索引分块读取，不单独物化完整张量；上表也不代表全部临时空间峰值，投影、注意力内核与量化工作区需按实际执行另计。</p>
+<h2 id="继承的-mhcrmsnorm-与-moe">3. 继承的 mHC、RMSNorm 与 MoE</h2>
+<p>这些模块沿用 Layer 2 的结构，Global KV 与索引共享不改变它们的执行过程，各层参数独立。</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>模块</th>
+<th>Layer 3～7 相对 Layer 2</th>
+<th>已有推导</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attention 侧 mHC 系数生成</td>
+<td>相同结构，参数独立</td>
+<td><a href="02-layer0.html#mhc">Layer 0 第 2 节</a></td>
+</tr>
+<tr>
+<td>第一次 <code>hc_pre</code></td>
+<td>同样使用上一层 MoE 传来的动态 <code>pre_next</code></td>
+<td><a href="03-layer1.html#layer-1-第一次-hc_pre-的真正变化">Layer 1 第 3 节</a></td>
+</tr>
+<tr>
+<td>两个入口 RMSNorm</td>
+<td>相同结构，参数独立</td>
+<td><a href="02-layer0.html#两个入口-rmsnorm">Layer 0 第 3 节</a></td>
+</tr>
+<tr>
+<td>Attention <code>hc_post</code></td>
+<td>相同，将本层 Attention 输出融入四路残差</td>
+<td><a href="02-layer0.html#mhc">Layer 0 第 2 节</a></td>
+</tr>
+<tr>
+<td>MoE FFN</td>
+<td>相同结构，参数独立</td>
+<td><a href="02-layer0.html#moe-前馈计算">Layer 0 第 5 节</a></td>
+</tr>
+<tr>
+<td>MoE 侧 mHC 与输出</td>
+<td>相同，本层 <code>attn_pre</code> 用于 MoE 汇聚，<code>ffn_pre</code> 传给下一层</td>
+<td><a href="02-layer0.html#mhc">Layer 0 第 2 节</a>、<a href="03-layer1.html#layer-1-第一次-hc_pre-的真正变化">Layer 1 第 3 节</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="layer-37-整层汇总">4. Layer 3～7 整层汇总</h2>
+<p>本章将第 2.4 节的完整 Attention 与 mHC、两个入口 RMSNorm、MoE 合并，统一核算整层参数、计算量和空间。以下默认按每层统计，五层合计另列；共享资源只计一份。</p>
+<h3 id="参数量与权重驻留-1">4.1 参数量与权重驻留</h3>
+<p>按单卡完整参数与参考实现的存储类型统计，逻辑参数不包含量化 scale，权重字节数包含 scale：</p>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">逻辑参数量</th>
+<th style="text-align: right;">权重及 scale 字节数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attention、MoE 两套 mHC</td>
+<td style="text-align: right;">983,094</td>
+<td style="text-align: right;">3,932,376</td>
+</tr>
+<tr>
+<td>两个入口 RMSNorm</td>
+<td style="text-align: right;">10,240</td>
+<td style="text-align: right;">20,480</td>
+</tr>
+<tr>
+<td>完整稀疏 Attention</td>
+<td style="text-align: right;">126,617,408</td>
+<td style="text-align: right;">160,264,704</td>
+</tr>
+<tr>
+<td>MoE FFN</td>
+<td style="text-align: right;">13,626,901,248</td>
+<td style="text-align: right;">7,258,804,992</td>
+</tr>
+<tr>
+<td><strong>每层合计</strong></td>
+<td style="text-align: right;"><strong>13,754,511,990</strong></td>
+<td style="text-align: right;"><strong>7,423,022,552</strong></td>
+</tr>
+<tr>
+<td><strong>五层合计</strong></td>
+<td style="text-align: right;"><strong>68,772,559,950</strong></td>
+<td style="text-align: right;"><strong>37,115,112,760</strong></td>
+</tr>
+</tbody>
+</table>
+<p>每层权重驻留约为 <strong>6.913 GiB</strong>，各层参数独立，MoE 按完整专家池统计。相对 Layer 2 省去的 Compressor、Indexer 参数与权重见<a href="#参数量与权重驻留">第 2.4.1 节</a>。</p>
+<h3 id="整层计算量">4.2 整层计算量</h3>
+<p>沿用第 2.4 节的数学加、减、乘计数口径：</p>
+<table>
+<colgroup>
+<col style="width: 42%" />
+<col style="width: 57%" />
+</colgroup>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">加 / 减 / 乘次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>两套 mHC</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2489802</mn><mi>B</mi><mi>S</mi></mrow><annotation encoding="application/x-tex">2489802BS</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>两个入口 RMSNorm</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>40962</mn><mi>B</mi><mi>S</mi></mrow><annotation encoding="application/x-tex">40962BS</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>完整稀疏 Attention</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mrow><mi mathvariant="normal">A</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">n</mi></mrow></msub><annotation encoding="application/x-tex">C_{\mathrm{Attention}}</annotation></semantics></math>，见<a href="#前向计算量">第 2.4.2 节</a></td>
+</tr>
+<tr>
+<td>MoE FFN</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>499425676</mn><mi>B</mi><mi>S</mi></mrow><annotation encoding="application/x-tex">499425676BS</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>每层合计为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><menclose notation="box"><mrow><msub><mi>C</mi><mrow><mi mathvariant="normal">l</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><mi>B</mi><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mn>755138906</mn><mo>+</mo><mn>131200</mn><mover><mi>L</mi><mo accent="true">¯</mo></mover><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow></menclose><annotation encoding="application/x-tex">
+\boxed{C_{\mathrm{layer}}=BS(755138906+131200\overline L).}
+</annotation></semantics></math></p>
+<p>其中 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>L</mi><mo accent="true">¯</mo></mover><annotation encoding="application/x-tex">\overline L</annotation></semantics></math> 为每个 Query 实际参与 Attention 的平均有效 KV 数，最多为 640。同一次前向中五层使用相同的候选索引，五层计算量为上式乘 5；每层仍独立完成注意力和输出投影。</p>
+<p>除法、exp、比较、rsqrt、量化和索引等操作不并入主项，该统计不等同于 GPU 内核实际指令数。</p>
+<h3 id="持久状态与整层边界空间">4.3 持久状态与整层边界空间</h3>
+<p>每层独占 Local KV Cache 和 RoPE 表，shape 与容量口径见<a href="#required-global-memory-理论下界">第 2.4.3 节</a>。独占持久状态合计为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mo mathvariant="normal">,</mo><mi mathvariant="normal">o</mi><mi mathvariant="normal">w</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi></mrow></msub><mo>=</mo><mn>131072</mn><msub><mi>B</mi><mi>max</mi></msub><mo>+</mo><mn>256</mn><msub><mi>S</mi><mi>max</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">
+M_{\mathrm{persistent,owned}}
+=131072B_{\max}+256S_{\max}.
+</annotation></semantics></math></p>
+<p>输入、输出各包含四路 BF16 残差与四个 FP32 汇聚系数，完整层边界空间为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>M</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">y</mi></mrow></msub><mo>=</mo><mn>2</mn><mi>B</mi><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mn>4</mn><mo>×</mo><mn>5120</mn><mo>×</mo><mn>2</mn><mo>+</mo><mn>4</mn><mo>×</mo><mn>4</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>81952</mn><mi>B</mi><mi>S</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">
+M_{\mathrm{boundary}}
+=2BS(4\times5120\times2+4\times4)
+=81952BS.
+</annotation></semantics></math></p>
+<p>按完整边界输入输出分别保留、层内中间张量理想融合的口径，每层权重、独占状态与边界空间的下界为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><menclose notation="box"><mtable><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"><msub><mi>M</mi><mrow><mi mathvariant="normal">l</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi><mo mathvariant="normal">,</mo><mi mathvariant="normal">o</mi><mi mathvariant="normal">w</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi><mo mathvariant="normal">,</mo><mi mathvariant="normal">m</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi></mrow></msub><mo>=</mo><mrow></mrow></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mn>7423022552</mn><mo>+</mo><mn>81952</mn><mi>B</mi><mi>S</mi></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right; padding-right: 0"></mtd><mtd columnalign="left" style="text-align: left; padding-left: 0"><mi>+</mi><mn>131072</mn><msub><mi>B</mi><mi>max</mi></msub><mo>+</mo><mn>256</mn><msub><mi>S</mi><mi>max</mi></msub><mspace width="1.0em"></mspace><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi></mrow><mi>.</mi></mtd></mtr></mtable></menclose><annotation encoding="application/x-tex">
+\boxed{
+\begin{aligned}
+M_{\mathrm{layer,owned,min}}
+={}&amp;7423022552+81952BS\\
+&amp;+131072B_{\max}+256S_{\max}
+\quad\mathrm{Byte}.
+\end{aligned}
+}
+</annotation></semantics></math></p>
+<p>该式不含 Layer 2 持有的共享 Global KV 与本次 Query 的检索索引，其体积和归属见第 2.4.3 节。执行依赖仍需保留这些共享输入，多层统计只计一份。Index Key Cache 和 Compressor 状态归 Layer 2，本层不直接读取。</p>
+<p>Attention 的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math> 属于层内中间量，不再叠加第 2.4 节的单路 Attention 边界空间。五层的权重和独占持久状态可相加，层间输出与下一层输入则是同一组数据，不能将五份双向边界空间直接相加作为同时驻留量。</p>
+<p>参考实现物化的拼接输出及其他工作区另计，临时空间与拼接读写量见<a href="#临时空间与拼接访存">第 2.4.4 节</a>，不能将上述下界当作实际峰值显存。</p>
+<h3 id="一百万-token-历史的-decode-示例">4.4 一百万 token 历史的 Decode 示例</h3>
+<p>沿用 Layer 2 的容量设置，设本次处理后历史刚好达到一百万 token：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>=</mo><msub><mi>B</mi><mi>max</mi></msub><mo>=</mo><mn>1</mn><mo>,</mo><mspace width="2.0em"></mspace><mi>S</mi><mo>=</mo><mn>1</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>S</mi><mi>max</mi></msub><mo>=</mo><mn>1000000</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>p</mi><mn>0</mn></msub><mo>=</mo><mn>999999</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+B=B_{\max}=1,\qquad S=1,\qquad
+S_{\max}=1000000,\qquad p_0=999999.
+</annotation></semantics></math></p>
+<p>Layer 2 发布的 Global 历史与索引、本层 Local 候选满足：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>S</mi><mi>G</mi></msub><mo>=</mo><mn>500000</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>S</mi><mi>L</mi></msub><mo>=</mo><msub><mi>k</mi><mi>L</mi></msub><mo>=</mo><mn>128</mn><mo>,</mo><mspace width="2.0em"></mspace><mi>k</mi><mo>=</mo><mn>512</mn><mo>,</mo><mspace width="2.0em"></mspace><mover><mi>L</mi><mo accent="true">¯</mo></mover><mo>=</mo><mn>640</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+S_G=500000,\qquad S_L=k_L=128,\qquad
+k=512,\qquad\overline L=640.
+</annotation></semantics></math></p>
+<table>
+<thead>
+<tr>
+<th>本层资源项</th>
+<th style="text-align: right;">字节数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整层权重及 scale</td>
+<td style="text-align: right;">7,423,022,552</td>
+</tr>
+<tr>
+<td>Local KV Cache</td>
+<td style="text-align: right;">131,072</td>
+</tr>
+<tr>
+<td>RoPE 表</td>
+<td style="text-align: right;">256,000,000</td>
+</tr>
+<tr>
+<td>整层边界输入输出</td>
+<td style="text-align: right;">81,952</td>
+</tr>
+<tr>
+<td><strong>独占空间与边界合计</strong></td>
+<td style="text-align: right;"><strong>7,679,235,576，约 7.152 GiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>此外还需读取源层共享的 512,000,000 Byte Global KV Cache 和 2,048 Byte Global 索引；它们不计入本层独占合计，也不随五层重复分配。Layer 2 的 Index Key Cache、Compressor 状态计入源层，本层不直接读取。</p>
+<p>代入整层计算量公式，本次每层加、减、乘主项为：</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mrow><mi mathvariant="normal">l</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><mn>839106906</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>C</mi><mrow><mi mathvariant="normal">f</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">v</mi><mi mathvariant="normal">e</mi><mspace width="0.222em"></mspace><mi mathvariant="normal">l</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">s</mi></mrow></msub><mo>=</mo><mn>4195534530</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">
+C_{\mathrm{layer}}=839106906,
+\qquad C_{\mathrm{five\ layers}}=4195534530.
+</annotation></semantics></math></p>
+<p>参考实现每层的两次拼接另分配 512,133,632 Byte，逻辑读写量为 1,024,267,264 Byte；五层累计读写 5,121,336,320 Byte。临时量按生命周期统计，不将五份拼接输出直接相加作为峰值。</p>
+<p>一百万 token 是本例的容量设置；官方 <code>generate.py</code> 的交互模式将容量设为 65536。</p>
+<h3 id="输出与跨层状态">4.5 输出与跨层状态</h3>
+<p>每层向下一层输出四路残差 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>X</mi><mrow><mi mathvariant="normal">o</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>:</mo><mo stretchy="false" form="prefix">[</mo><mi>B</mi><mo>,</mo><mi>S</mi><mo>,</mo><mn>4</mn><mo>,</mo><mn>5120</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">X_{\mathrm{out}}:[B,S,4,5120]</annotation></semantics></math>（BF16），并将 MoE 侧的 <code>ffn_pre:[B,S,4]</code>（FP32）作为下一层的 <code>pre_next</code>。Layer 3 的输入来自 Layer 2，Layer 7 的输出交给 Layer 8。</p>
+<p>各层 Local KV Cache 用于各自后续 Decode，RoPE 表也由各层独立持有。Layer 3～7 读取 Layer 2 发布的 Global KV 和本次 Query 的检索索引，不将它们复制为各层持久缓存，也不作为上述残差与系数输出重复计数。</p>
+<p>Global KV Cache 跨 Decode 步保存历史，检索索引则由源层按本次 Query 重新发布。共享运行时保存引用，后续源层发布新结果时更新引用，不改变已有缓存的模块归属。<a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/5254448103b6254fc646dacbca1cbbf20e9216c1/inference/model.py#L723-L779">官方共享实现</a></p>
+</article><footer>由同一份 Markdown 构建 · 原图可放大查看 · 2026-12-07<br><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/models/deepseek-v4.1-flash/05-layer3-7.md">查看本页 Markdown</a></footer></main><script src="../../_static/viewer.js"></script></body></html>

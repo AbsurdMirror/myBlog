@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进 · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
 <body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
-<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/03-blackwell-rubin-ptx.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
-<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第三章blackwell-与-rubin-的-tma-ptx-演进">第三章：Blackwell 与 Rubin 的 TMA PTX 演进</h1>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/03-blackwell-rubin-ptx.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第三章blackwell-与-rubin-的-tma-ptx-演进">第三章：Blackwell 与 Rubin 的 TMA PTX 演进</h1>
 <blockquote>
 <p>本文是 <a href="index.html">NVIDIA TMA 调研系列</a> 第三章。上一篇：<a href="02-hopper-ptx.html">Hopper 第一代 TMA 的 PTX 设计</a>；引用编号见<a href="references.html">参考资料索引</a>。</p>
 </blockquote>
@@ -22,7 +22,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>PTX ISA</th>
 <th>CUDA 节点</th>
 <th>描述符变化</th>
@@ -30,49 +30,49 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>8.6</td>
 <td>CUDA 12.7</td>
 <td>增加 W-only im2col 描述方式<br>扩展 swizzle 表达</td>
 <td><code>.shared::cta</code> destination、<code>.cp_mask</code><br>gather4/scatter4<br>W-only im2col<br><code>.cta_group</code><br><code>.swizzle_atomicity</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>8.7</td>
 <td>CUDA 12.8</td>
 <td><code>tensorDataType</code> 增加三种 packed sub-byte 类型</td>
 <td><code>tensormap.replace.elemtype</code> 增加取值 13–15<br>增加 <code>sm_120/120a</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8.8</td>
 <td>CUDA 12.9</td>
 <td><code>swizzle</code> 增加 <code>96 B</code> 模式</td>
 <td><code>tensormap.replace.swizzle_mode</code> 增加取值 <code>4</code><br>引入 family-specific <code>f</code> target</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9.0</td>
 <td>CUDA 13.0</td>
 <td>无新增字段或字段值</td>
 <td><code>sm_101*</code> 更名为 <code>sm_110*</code><br>本章范围内没有新的核心 TMA 语法</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>9.1</td>
 <td>CUDA 13.1</td>
 <td>无 TMA descriptor 变化</td>
 <td>新增 <code>multimem.cp.async.bulk*</code><br>属于相邻的 bulk-async 路径，本章不展开</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9.2</td>
 <td>CUDA 13.2</td>
 <td>无变化</td>
 <td><code>cp.async.bulk.ignore_oob</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>9.3</td>
 <td>CUDA 13.3</td>
 <td>无变化</td>
 <td>bulk copy 增加 <code>.weak/.relaxed</code>、<code>.scope</code>、<code>.b128</code><br>bulk reduce 增加 <code>.sem.scope</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>9.4</td>
 <td>CUDA 13.4</td>
 <td>descriptor 本体没有增加 override 字段</td>
@@ -94,7 +94,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>Hopper</th>
 <th>PTX 8.6 / Blackwell</th>
@@ -102,7 +102,7 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>swizzle</code></td>
 <td><code>none</code>、<code>32 B</code>、<code>64 B</code>、<code>128 B</code><br>atomicity 为 <code>16 B</code></td>
 <td>增加：<code>128 B span + 32 B atomicity</code><br><code>128 B span + 32 B atomicity + 8 B flip</code><br><code>128 B span + 64 B atomicity</code></td>
@@ -119,7 +119,7 @@
 <col style="width: 21%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>swizzle 取值</th>
 <th style="text-align: right;">span</th>
 <th style="text-align: right;">atomicity</th>
@@ -127,19 +127,19 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>128 B span + 32 B atomicity</code></td>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 <td>无</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>128 B span + 32 B atomicity + 8 B flip</code></td>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 <td>交替行内交换每个 <code>16 B</code> 的低、高 <code>8 B</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>128 B span + 64 B atomicity</code></td>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>64 B</code></td>
@@ -158,7 +158,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>Hopper</th>
 <th>PTX 8.6 / Blackwell</th>
@@ -166,7 +166,7 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>swizzle</code></td>
 <td><code>none</code>、<code>32 B</code>、<code>64 B</code>、<code>128 B</code><br>atomicity 为 <code>16 B</code></td>
 <td>增加：<code>128 B span + 32 B atomicity</code><br><code>128 B span + 32 B atomicity + 8 B flip</code><br><code>128 B span + 64 B atomicity</code></td>
@@ -185,7 +185,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>Im2col descriptor</th>
 <th>W-only Im2col descriptor</th>
 <th>变化类型</th>
@@ -193,31 +193,31 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>pixelBoxLowerCorner[]</code></td>
 <td><code>pixelBoxLowerCornerWidth</code></td>
 <td>替换</td>
 <td>DHW lower-corner 数组<br>改为单个 W 方向字段</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>pixelBoxUpperCorner[]</code></td>
 <td><code>pixelBoxUpperCornerWidth</code></td>
 <td>替换</td>
 <td>DHW upper-corner 数组<br>改为单个 W 方向字段</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>—</td>
 <td><code>mode</code></td>
 <td>新增</td>
 <td>选择 W 或 W128 mode</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>pixelsPerColumn</code></td>
 <td><code>pixelsPerColumn</code></td>
 <td>改动</td>
 <td>W mode：沿 W 维访问的元素数<br>W128 mode：该字段被忽略</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>swizzle</code></td>
 <td><code>swizzle</code></td>
 <td>改动</td>
@@ -239,19 +239,19 @@
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>API 值</th>
 <th>对应 PTX mode</th>
 <th>访问元素数</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>CU_TENSOR_MAP_IM2COL_WIDE_MODE_W</code></td>
 <td><code>.im2col::w</code></td>
 <td>由 <code>pixelsPerColumn</code> 指定</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>CU_TENSOR_MAP_IM2COL_WIDE_MODE_W128</code></td>
 <td><code>.im2col::w::128</code></td>
 <td>固定为 128，忽略 <code>pixelsPerColumn</code></td>
@@ -271,29 +271,29 @@
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>PTX 8.6 的变化</th>
 <th>变化类型</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk</code></td>
 <td>增加 <code>.shared::cta</code> destination<br>shared→global 增加 <code>.cp_mask</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.tensor</code></td>
 <td>增加 <code>.shared::cta</code> destination<br><code>.tile::gather4/.scatter4</code><br><code>.im2col::w/.w::128</code><br><code>.cta_group</code></td>
 <td>修改</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.prefetch.tensor</code></td>
 <td>增加 <code>.tile::gather4</code><br><code>.im2col::w/.w::128</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensormap.replace</code></td>
 <td>增加 <code>.swizzle_atomicity</code> 字段选择符</td>
 <td>修改</td>
@@ -320,7 +320,7 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或形式</th>
 <th>PTX 8.0</th>
 <th>PTX 8.6</th>
@@ -329,28 +329,28 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dst</code></td>
 <td><code>.shared::cluster</code>、<code>.global</code></td>
 <td>增加 <code>.shared::cta</code></td>
 <td>新增取值</td>
 <td>global 数据可以直接声明写入 executing CTA 的 shared-memory window</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.src</code></td>
 <td><code>.global</code>、<code>.shared::cta</code></td>
 <td>不变</td>
 <td>保持不变</td>
 <td>仍不允许把远端 <code>.shared::cluster</code> 作为 source</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.cp_mask</code></td>
 <td>无</td>
 <td>shared→global 可选</td>
 <td>新增</td>
 <td>表示指令末尾存在 <code>byteMask</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>byteMask</code></td>
 <td>无</td>
 <td>16-bit</td>
@@ -368,19 +368,19 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>modifier</th>
 <th>PTX 8.0</th>
 <th>PTX 8.6</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dst</code></td>
 <td><code>.shared::cluster</code>、<code>.global</code></td>
 <td><code>.shared::cta</code>、<code>.shared::cluster</code>、<code>.global</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.src</code></td>
 <td><code>.global</code>、<code>.shared::cta</code></td>
 <td><code>.global</code>、<code>.shared::cta</code></td>
@@ -394,29 +394,29 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>取值</th>
 <th>作为 <code>.dst</code> / <code>.src</code> 时的语义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.shared::cta</code> destination</td>
 <td>数据写入 executing CTA 自己的 shared memory<br>这是 PTX 8.6 新增的 destination</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.shared::cluster</code> destination</td>
 <td>数据写入当前 cluster 内由 <code>dstMem</code> 指定的 CTA shared memory<br>shared→shared 形式要求目标位于另一 CTA</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.global</code> destination</td>
 <td>数据从当前 CTA 的 shared memory 写入 global memory</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.global</code> source</td>
 <td>数据从 global memory 读入 shared memory</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.shared::cta</code> source</td>
 <td>数据从 executing CTA 自己的 shared memory 读出</td>
 </tr>
@@ -431,7 +431,7 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 <col style="width: 28%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th><code>.dst.src</code> 组合</th>
 <th>数据方向</th>
 <th style="text-align: right;"><code>cp.async.bulk</code></th>
@@ -439,25 +439,25 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.shared::cta.global</code></td>
 <td>global → 当前 CTA shared</td>
 <td style="text-align: right;">支持</td>
 <td style="text-align: right;">支持</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.shared::cluster.global</code></td>
 <td>global → cluster 内 CTA shared</td>
 <td style="text-align: right;">支持</td>
 <td style="text-align: right;">支持</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.shared::cluster.shared::cta</code></td>
 <td>当前 CTA shared → 另一 CTA shared</td>
 <td style="text-align: right;">支持</td>
 <td style="text-align: right;">不支持</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.global.shared::cta</code></td>
 <td>当前 CTA shared → global</td>
 <td style="text-align: right;">支持</td>
@@ -475,7 +475,7 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>约束</th>
 <th><code>.shared::cta.global</code></th>
 <th><code>.shared::cluster.global</code></th>
@@ -484,21 +484,21 @@ cp.async.bulk.global.shared::cta.bulk_group.cp_mask
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>[mbar]</code></td>
 <td>必选</td>
 <td>必选</td>
 <td>必选</td>
 <td>不使用</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.multicast::cluster</code> / <code>ctaMask</code></td>
 <td>不合法</td>
 <td>可选</td>
 <td>不合法</td>
 <td>不合法</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>完成机制</td>
 <td>mbarrier</td>
 <td>mbarrier</td>
@@ -542,7 +542,7 @@ cp.async.bulk.tensor.2d.global.shared::cta.tile::scatter4.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.0</th>
 <th>PTX 8.6</th>
@@ -551,35 +551,35 @@ cp.async.bulk.tensor.2d.global.shared::cta.tile::scatter4.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dst</code></td>
 <td>load：<code>.shared::cluster</code><br>store：<code>.global</code></td>
 <td>load：<code>.shared::cta</code>、<code>.shared::cluster</code><br>store：<code>.global</code></td>
 <td>新增取值</td>
 <td>load 增加 CTA-local shared destination</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.load_mode</code></td>
 <td>load：<code>.tile</code>、<code>.im2col</code><br>store：<code>.tile</code>、<code>.im2col_no_offs</code></td>
 <td>load（tile）：<code>.tile</code>、<code>.tile::gather4</code><br>load（im2col）：<code>.im2col</code>、<code>.im2col::w</code>、<code>.im2col::w::128</code><br>store：<code>.tile</code>、<code>.im2col_no_offs</code>、<code>.tile::scatter4</code></td>
 <td>新增取值</td>
 <td>load 增加 gather4 和 W-only im2col<br>store 增加 scatter4</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.cta_group</code></td>
 <td>无</td>
 <td>省略（等同 <code>.cta_group::1</code>）<br><code>.cta_group::2</code></td>
 <td>新增字段</td>
 <td>指定 CTA-pair 下的 mbarrier 完成通知路由</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensorCoords</code></td>
 <td><code>.s32[dim]</code></td>
 <td>原有形式不变<br>gather4/scatter4：<code>{col_idx, row_idx0, row_idx1, row_idx2, row_idx3}</code></td>
 <td>新增形式</td>
 <td>gather4/scatter4 为一个 column 指定四个独立 row 坐标</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>im2colInfo</code></td>
 <td><code>.im2col</code>：W/H/D offsets</td>
 <td>原有形式不变<br>W-only：<code>{wHalo, wOffset}</code></td>
@@ -615,24 +615,24 @@ cp.async.bulk.tensor.2d.global.shared::cta.tile::scatter4.bulk_group
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>项目</th>
 <th><code>.im2col::w</code></th>
 <th><code>.im2col::w::128</code></th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>主体访问数量</td>
 <td>由 descriptor 的 <code>pixelsPerColumn</code> 指定</td>
 <td>固定为 128，忽略 <code>pixelsPerColumn</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>wHalo</code></td>
 <td><code>[0, 512)</code>；在主体 row 旁加载附加 halo</td>
 <td><code>[0, 32)</code>；每处理 32 个主体元素插入一组 halo</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>wOffset</code></td>
 <td><code>[0, 32)</code>；同时平移 W 坐标及 W box 的 lower/upper corner</td>
 <td><code>[0, 32)</code>；作用相同</td>
@@ -650,19 +650,19 @@ cp.async.bulk.tensor.2d.global.shared::cta.tile::scatter4.bulk_group
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>形式</th>
 <th><code>mbar</code> 与 destination 的关系</th>
 <th>multicast 时的完成通知</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.cta_group::1</code></td>
 <td><code>mbar</code> 必须位于 <code>dstMem</code> 所属 CTA</td>
 <td>通知每个 destination CTA 中与 <code>mbar</code> 相同的 shared-memory offset</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.cta_group::2</code></td>
 <td><code>mbar</code> 可以位于 destination CTA，也可以位于其 peer CTA</td>
 <td>对每个 CTA-pair，按 <code>mbar</code> 所在 CTA 的 rank parity 将通知路由到奇数侧或偶数侧</td>
@@ -685,7 +685,7 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.0</th>
 <th>PTX 8.6</th>
@@ -693,19 +693,19 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.load_mode</code></td>
 <td><code>.tile/.im2col</code></td>
 <td>增加 <code>.tile::gather4</code><br><code>.im2col::w/.w::128</code></td>
 <td>可以预取四个不连续 row<br>或 W-only im2col 区域</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensorCoords</code></td>
 <td><code>.s32[dim]</code></td>
 <td>gather4 固定 5 个坐标</td>
 <td>描述一个 column 起点和四个 row</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>im2colInfo</code></td>
 <td>通用 W/H/D offset</td>
 <td>W-only 使用 <code>{wHalo, wOffset}</code></td>
@@ -721,29 +721,29 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <p>其余 <code>.tile</code>、<code>.ss</code>、<code>.b1024</code>、<code>addr</code> 和立即数规则不变。新增值为：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th style="text-align: right;"><code>new_val</code></th>
 <th style="text-align: right;">swizzle atomicity</th>
 <th>额外含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>0</code></td>
 <td style="text-align: right;"><code>16 B</code></td>
 <td>Hopper 原有粒度</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;"><code>1</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 <td>以 <code>32 B</code> 为不可拆分 swizzle 单元</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>2</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 <td>额外启用 <code>8 B flip</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;"><code>3</code></td>
 <td style="text-align: right;"><code>64 B</code></td>
 <td>以 <code>64 B</code> 为不可拆分 swizzle 单元</td>
@@ -764,7 +764,7 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.6</th>
 <th>PTX 8.7–8.8</th>
@@ -772,13 +772,13 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensorDataType</code></td>
 <td>Hopper/Blackwell 原有 element type</td>
 <td>增加 <code>.b4x16</code>、<code>.b4x16_p64</code><br><code>.b6x16_p32</code> / <code>.b6p2x16</code></td>
 <td>新增取值</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>swizzle</code></td>
 <td>PTX 8.6 已有取值</td>
 <td>增加 <code>96 B</code> swizzle</td>
@@ -795,24 +795,24 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>PTX 类型</th>
 <th>Driver API 对应类型</th>
 <th>物理表达</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.b4x16</code></td>
 <td><code>CU_TENSOR_MAP_DATA_TYPE_16U4_ALIGN8B</code></td>
 <td>16 个 U4 紧密放入 8 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.b4x16_p64</code></td>
 <td><code>CU_TENSOR_MAP_DATA_TYPE_16U4_ALIGN16B</code></td>
 <td>8 B packed data 后带 8 B 间隔</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.b6x16_p32</code><br><code>.b6p2x16</code></td>
 <td><code>CU_TENSOR_MAP_DATA_TYPE_16U6_ALIGN16B</code></td>
 <td>12 B packed data 后带 4 B 间隔</td>
@@ -827,33 +827,33 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>约束项</th>
 <th>限制</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>OOB fill</td>
 <td>不支持 OOB-NaN fill</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.b4x16_p64</code></td>
 <td>Box-Size[0] 必须为 <code>64 B</code>，Tensor-Size[0] 必须为 <code>64 B</code> 的倍数</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.b6x16_p32</code><br><code>.b6p2x16</code></td>
 <td>Box-Size[0] 必须为 <code>96 B</code>，Tensor-Size[0] 必须为 <code>96 B</code> 的倍数</td>
 </tr>
-<tr class="even">
+<tr>
 <td>address / stride</td>
 <td>对带 padding 的类型，global address 及各维 stride 通常要求 <code>32 B</code> 对齐</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>tensorCoords[0]</code></td>
 <td>对带 padding 的类型，通常要求为 128 的倍数</td>
 </tr>
-<tr class="even">
+<tr>
 <td>swizzle</td>
 <td>带 padding 的类型只支持 no-swizzle 或受限的 <code>128 B</code> swizzle 组合</td>
 </tr>
@@ -864,37 +864,37 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <p>PTX 8.8 为 descriptor 增加 <code>96 B</code> swizzle。它仍以 <code>16 B</code> 为 atomicity，但具有独立的 96 B swizzle span：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>属性</th>
 <th><code>96 B</code> swizzle</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>swizzle atomicity</td>
 <td>固定为 <code>16 B</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>interleave</td>
 <td>不支持</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Box-Size[0]</td>
 <td>不得超过 <code>96 B</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>element type</td>
 <td>不支持 <code>.b4x16_p64</code><br><code>.b6x16_p32</code><br><code>.b6p2x16</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td>load mode</td>
 <td>不支持 <code>.im2col::w::128</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>零 base-offset 边界</td>
 <td><code>dstMem</code> 位于 <code>256 B</code> boundary</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>非零 base offset</td>
 <td><code>(dstMem / 128) % 2</code></td>
 </tr>
@@ -910,7 +910,7 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.6</th>
 <th>PTX 8.7–8.8</th>
@@ -918,13 +918,13 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensorDataType</code></td>
 <td>Hopper/Blackwell 原有 element type</td>
 <td>增加 <code>.b4x16</code>、<code>.b4x16_p64</code><br><code>.b6x16_p32</code> / <code>.b6p2x16</code></td>
 <td>新增取值</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>swizzle</code></td>
 <td>PTX 8.6 已有取值</td>
 <td>增加 <code>96 B</code> swizzle</td>
@@ -945,7 +945,7 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.6</th>
 <th>PTX 8.7–8.8</th>
@@ -953,13 +953,13 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensorDataType</code></td>
 <td>PTX 8.6 W-only 支持的 element type</td>
 <td>增加 packed sub-byte types</td>
 <td>新增取值</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>swizzle</code></td>
 <td>PTX 8.6 W/W128 支持的 swizzle</td>
 <td>增加 <code>96 B</code> swizzle</td>
@@ -979,14 +979,14 @@ cp.async.bulk.prefetch.tensor.4d.L2.global.im2col::w::128
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>PTX 8.7–9.0 的变化</th>
 <th>变化类型</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensormap.replace</code></td>
 <td>PTX 8.7：<code>.elemtype</code> 的 <code>new_val</code> 增加 13–15<br>PTX 8.8：<code>.swizzle_mode</code> 的 <code>new_val</code> 增加 <code>4</code></td>
 <td>修改</td>
@@ -1010,7 +1010,7 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 8.6</th>
 <th>PTX 8.7–8.8</th>
@@ -1019,14 +1019,14 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.elemtype</code></td>
 <td><code>new_val = 0–12</code></td>
 <td><code>new_val = 0–15</code></td>
 <td>新增取值</td>
 <td><code>13–15</code> 对应三种 packed sub-byte element type</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.swizzle_mode</code></td>
 <td><code>new_val = 0–3</code></td>
 <td><code>new_val = 0–4</code></td>
@@ -1039,21 +1039,21 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 <p>PTX 8.6 的 <code>.elemtype</code> 接受 <code>new_val = 0–12</code>；PTX 8.7 增加以下三个值：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th style="text-align: right;"><code>new_val</code></th>
 <th>descriptor element type</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>13</code></td>
 <td><code>.b4x16</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;"><code>14</code></td>
 <td><code>.b4x16_p64</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>15</code></td>
 <td><code>.b6x16_p32</code> / <code>.b6p2x16</code></td>
 </tr>
@@ -1072,24 +1072,24 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>target 形式</th>
 <th>兼容含义</th>
 <th>使用原则</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>sm_NN</code></td>
 <td>baseline target</td>
 <td>只使用该 compute capability 的基础能力</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>sm_NNa</code></td>
 <td>architecture-specific target</td>
 <td>能力绑定该精确 architecture，不能据此推广到其他 target</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>sm_NNf</code></td>
 <td>family-specific target</td>
 <td>可在同一 family 中支持该 feature set 的后续 target 上使用</td>
@@ -1104,29 +1104,29 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>PTX</th>
 <th>target 变化</th>
 <th>对本章 TMA 能力的影响</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>8.7</td>
 <td>增加 <code>sm_120/120a</code></td>
 <td><code>sm_120a</code> 的 cluster-destination tensor copy 不支持 sub-byte type<br>也不支持 <code>.swizzle_atomicity</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>8.8</td>
 <td>增加 <code>sm_100f</code>、<code>sm_101f</code>、<code>sm_103f</code>、<code>sm_120f</code> 等 <code>f</code> target</td>
 <td>部分原先只列在 <code>a</code> target 下的 TMA 扩展获得同 family 的兼容表达</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>8.8</td>
 <td>增加 <code>sm_103a</code></td>
 <td><code>96 B</code> swizzle 及其 <code>tensormap.replace</code> 编码最初要求该 target</td>
 </tr>
-<tr class="even">
+<tr>
 <td>9.0</td>
 <td><code>sm_101*</code> 更名为 <code>sm_110*</code></td>
 <td><code>sm_101</code> → <code>sm_110</code><br><code>sm_101a</code> → <code>sm_110a</code><br><code>sm_101f</code> → <code>sm_110f</code></td>
@@ -1145,19 +1145,19 @@ tensormap.replace.tile.swizzle_mode{.ss}.b1024.b32
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>PTX 9.2–9.3 的变化</th>
 <th>变化类型</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk</code></td>
 <td>PTX 9.2：global→<code>.shared::cta</code> 增加 <code>.ignore_oob</code>、<code>ignoreBytesLeft</code> 和 <code>ignoreBytesRight</code><br>PTX 9.3：增加 <code>.sem</code>、<code>.scope</code> 和 <code>.type</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.reduce.async.bulk</code></td>
 <td>PTX 9.3：增加可选的 <code>.sem.scope</code></td>
 <td>修改</td>
@@ -1184,7 +1184,7 @@ cp.async.bulk.relaxed.cluster.shared::cta.global
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>之前</th>
 <th>PTX 9.2–9.3</th>
@@ -1193,42 +1193,42 @@ cp.async.bulk.relaxed.cluster.shared::cta.global
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.ignore_oob</code></td>
 <td>无</td>
 <td>可选</td>
 <td>新增</td>
 <td>允许 global source range 的开头、末尾各有最多 15 B 越出 allocation</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>ignoreBytesLeft</code></td>
 <td>无</td>
 <td><code>0</code>–<code>15</code></td>
 <td>新增</td>
 <td>指定 copy range 开头不读取的 byte 数</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>ignoreBytesRight</code></td>
 <td>无</td>
 <td><code>0</code>–<code>15</code></td>
 <td>新增</td>
 <td>指定 copy range 末尾不读取的 byte 数</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.sem</code></td>
 <td>隐式 weak</td>
 <td><code>.weak</code> / <code>.relaxed</code></td>
 <td>新增</td>
 <td>显式选择 weak access<br>或 relaxed strong access</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.scope</code></td>
 <td>无</td>
 <td><code>.cta</code> / <code>.cluster</code> / <code>.gpu</code> / <code>.sys</code></td>
 <td>新增</td>
 <td>指定 relaxed strong access 的 thread scope<br>合法取值由 copy direction 决定</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.type</code></td>
 <td>无</td>
 <td><code>.b128</code></td>
@@ -1247,17 +1247,17 @@ cp.async.bulk.relaxed.cluster.shared::cta.global
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>取值</th>
 <th>数据访问语义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.weak</code></td>
 <td>source read 与 destination write 都是 weak memory operations</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.relaxed</code></td>
 <td>source read 与 destination write 都使用自然对齐的 strong memory operations<br>ordering 为 relaxed</td>
 </tr>
@@ -1268,25 +1268,25 @@ cp.async.bulk.relaxed.cluster.shared::cta.global
 <p><code>.scope</code> 指定 <code>.relaxed</code> 访问的 thread scope，合法集合取决于 copy direction：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>copy direction</th>
 <th><code>.scope</code> 的合法取值</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>global→<code>.shared::cta</code></td>
 <td><code>.cta</code> / <code>.cluster</code> / <code>.gpu</code> / <code>.sys</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>global→<code>.shared::cluster</code></td>
 <td><code>.cta</code> / <code>.cluster</code> / <code>.gpu</code> / <code>.sys</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.shared::cta</code>→global</td>
 <td><code>.cta</code> / <code>.cluster</code> / <code>.gpu</code> / <code>.sys</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.shared::cta</code>→<code>.shared::cluster</code></td>
 <td><code>.cta</code> / <code>.cluster</code></td>
 </tr>
@@ -1311,7 +1311,7 @@ cp.reduce.async.bulk.relaxed.cluster
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.2</th>
 <th>PTX 9.3</th>
@@ -1320,7 +1320,7 @@ cp.reduce.async.bulk.relaxed.cluster
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.sem.scope</code></td>
 <td>不可显式指定</td>
 <td>可选的 <code>.relaxed.scope</code></td>
@@ -1333,17 +1333,17 @@ cp.reduce.async.bulk.relaxed.cluster
 <p><code>cp.reduce.async.bulk</code> 只允许 <code>.sem = .relaxed</code>。省略 <code>.sem.scope</code> 时默认 <code>.relaxed.sys</code>；显式写出时，<code>.scope</code> 的合法取值由 destination 决定：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>destination</th>
 <th><code>.scope</code> 的合法取值</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.shared::cluster</code></td>
 <td><code>.cta</code> / <code>.cluster</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>global</td>
 <td><code>.cta</code> / <code>.cluster</code> / <code>.gpu</code> / <code>.sys</code></td>
 </tr>
@@ -1362,44 +1362,44 @@ cp.reduce.async.bulk.relaxed.cluster
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>PTX 9.4 的变化</th>
 <th>变化类型</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk</code></td>
 <td>增加 <code>.multicast::cluster::32b</code><br>增加 <code>.report_mechanism</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.tensor</code></td>
 <td>增加 property override<br><code>.im2col_no_offs::w</code><br><code>.multicast::cluster::32b</code><br><code>.report_mechanism</code></td>
 <td>修改</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.reduce.async.bulk.tensor</code></td>
 <td>增加 property override<br><code>.im2col_no_offs::w</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.prefetch</code></td>
 <td>增加 <code>.L2::evict_last</code></td>
 <td>修改</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.prefetch.tensor</code></td>
 <td>增加 property override<br><code>.L2::evict_last</code></td>
 <td>修改</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>applypriority.async.bulk</code></td>
 <td>新增线性地址范围的 L2 priority 操作</td>
 <td>新增指令</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>applypriority.async.bulk.tensor</code></td>
 <td>新增 tensor 地址范围的 L2 priority 操作<br>支持 property override</td>
 <td>新增指令</td>
@@ -1427,7 +1427,7 @@ cp.async.bulk.shared::cta.global
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.3</th>
 <th>PTX 9.4</th>
@@ -1436,21 +1436,21 @@ cp.async.bulk.shared::cta.global
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.multicast</code></td>
 <td><code>.multicast::cluster</code><br>16-bit <code>ctaMask</code></td>
 <td><code>.multicast::cluster</code> / <code>.multicast::cluster::16b</code><br>增加 <code>.multicast::cluster::32b</code></td>
 <td>新增取值</td>
 <td>增加 32-bit multicast mask 形式</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>ctaMask</code></td>
 <td>16 bit</td>
 <td>16 bit / 32 bit</td>
 <td>新增形式</td>
 <td>bit <code>i</code> 选择 cluster CTA rank <code>i</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.report_mechanism</code></td>
 <td>无</td>
 <td>disabled / validity report</td>
@@ -1462,19 +1462,19 @@ cp.async.bulk.shared::cta.global
 <h4 id="multicast"><code>.multicast</code></h4>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>取值</th>
 <th style="text-align: right;"><code>ctaMask</code> 宽度</th>
 <th style="text-align: right;">可编码 CTA rank</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.multicast::cluster</code> / <code>.multicast::cluster::16b</code></td>
 <td style="text-align: right;">16 bit</td>
 <td style="text-align: right;">0–15</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.multicast::cluster::32b</code></td>
 <td style="text-align: right;">32 bit</td>
 <td style="text-align: right;">0–31</td>
@@ -1491,39 +1491,39 @@ cp.async.bulk.shared::cta.global
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>取值</th>
 <th>检查粒度</th>
 <th>匹配模式</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.mbarrier::report::disabled</code></td>
 <td>不检查</td>
 <td>—</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.mbarrier::report::validity::per_16bytes::80000000</code></td>
 <td>每 16 B 抽样 FP32</td>
 <td><code>-0</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.mbarrier::report::validity::per_16bytes::8000</code></td>
 <td>每 16 B 抽样 FP16</td>
 <td><code>-0</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.mbarrier::report::validity::per_16bytes::80</code></td>
 <td>每 16 B 抽样 FP8</td>
 <td><code>-0</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.mbarrier::report::validity::per_16bytes::8</code></td>
 <td>每 16 B 抽样 FP4</td>
 <td><code>-0</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.mbarrier::report::validity::per_element::ff</code></td>
 <td>每个 FP8/FP4 element</td>
 <td>NaN / <code>0xF</code> pattern</td>
@@ -1556,7 +1556,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.3</th>
 <th>PTX 9.4</th>
@@ -1565,35 +1565,35 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.override::global_address</code></td>
 <td>无</td>
 <td>可选</td>
 <td>新增</td>
 <td>用 <code>gAddrToOverride</code> 替代 descriptor 的 global base address</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.override_attribute</code></td>
 <td>无</td>
 <td><code>.override::global_dim</code><br><code>.override::global_dim_stride</code></td>
 <td>新增</td>
 <td>用 <code>attributeOverrideInfo</code> 替代 descriptor 的 global dimension<br>或同时替代 dimension 与 stride</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.load_mode</code></td>
 <td>原有取值</td>
 <td>增加 <code>.im2col_no_offs::w</code></td>
 <td>新增取值</td>
 <td>W-only tensor store，不提供动态 W offset</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.multicast</code></td>
 <td>16-bit mask</td>
 <td>增加 <code>.multicast::cluster::32b</code></td>
 <td>新增取值</td>
 <td>将可编码的 destination CTA rank 扩到 0–31</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.report_mechanism</code></td>
 <td>无</td>
 <td>disabled / validity report</td>
@@ -1613,19 +1613,19 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>tensor 维数</th>
 <th><code>.override_attribute</code> 取值</th>
 <th><code>attributeOverrideInfo</code></th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>1D</td>
 <td><code>.override::global_dim</code></td>
 <td>一个 <code>.b8</code> 或 <code>.b16</code> 的 <code>tensorSizeToOverride</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td>2D–5D</td>
 <td><code>.override::global_dim_stride</code></td>
 <td><code>.dim</code> 个 size<br><code>.dim - 1</code> 个 lower stride<br>一个 packed upper-stride <code>.b16</code></td>
@@ -1658,7 +1658,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.3</th>
 <th>PTX 9.4</th>
@@ -1667,21 +1667,21 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.override::global_address</code></td>
 <td>无</td>
 <td>可选</td>
 <td>新增</td>
 <td>用显式地址替代 descriptor 的 global base address</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.override_attribute</code></td>
 <td>无</td>
 <td><code>.override::global_dim</code><br><code>.override::global_dim_stride</code></td>
 <td>新增</td>
 <td>覆盖 global dimension<br>或同时覆盖 dimension 与 stride</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.load_mode</code></td>
 <td>原有取值</td>
 <td>增加 <code>.im2col_no_offs::w</code></td>
@@ -1708,7 +1708,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.3</th>
 <th>PTX 9.4</th>
@@ -1717,7 +1717,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.level::eviction_priority</code></td>
 <td>无</td>
 <td><code>.L2::evict_last</code></td>
@@ -1742,7 +1742,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>PTX 9.3</th>
 <th>PTX 9.4</th>
@@ -1751,21 +1751,21 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.level::eviction_priority</code></td>
 <td>无</td>
 <td><code>.L2::evict_last</code></td>
 <td>新增</td>
 <td>预取 tensor 对应的 cache line，并标记为较晚驱逐</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.override::global_address</code></td>
 <td>无</td>
 <td>可选</td>
 <td>新增</td>
 <td>用显式地址替代 descriptor 的 global base address</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.override_attribute</code></td>
 <td>无</td>
 <td><code>.override::global_dim</code><br><code>.override::global_dim_stride</code></td>
@@ -1791,34 +1791,34 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或操作数</th>
 <th>取值</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.src</code></td>
 <td><code>.global</code> / 省略</td>
 <td>指定 global 或 generic address</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.completion_mechanism</code></td>
 <td><code>.bulk_group</code></td>
 <td>将操作加入当前线程的 bulk async-group</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.level::eviction_priority</code></td>
 <td><code>.L2::evict_normal</code></td>
 <td>把指定 L2 address range 恢复为普通驱逐优先级</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>a</code></td>
 <td>128 B 对齐</td>
 <td>priority 操作的起始地址</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>size</code></td>
 <td>16 B 的倍数</td>
 <td>priority 操作覆盖的 byte 数</td>
@@ -1837,44 +1837,44 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>取值</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dim</code></td>
 <td><code>.1d</code>–<code>.5d</code></td>
 <td>tensor 维数</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.src</code></td>
 <td><code>.global</code> / 省略</td>
 <td>tensor 所在 state space</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.completion_mechanism</code></td>
 <td><code>.bulk_group</code></td>
 <td>将操作加入当前线程的 bulk async-group</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.load_mode</code></td>
 <td><code>.tile</code> / <code>.tile::gather4</code> / <code>.im2col</code><br><code>.im2col::w</code> / <code>.im2col::w::128</code></td>
 <td>选择要恢复 priority 的 tensor address range</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.level::eviction_priority</code></td>
 <td><code>.L2::evict_normal</code></td>
 <td>恢复普通驱逐优先级</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.override::global_address</code></td>
 <td>可选</td>
 <td>覆盖 descriptor 的 global base address</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.override_attribute</code></td>
 <td>可选</td>
 <td>覆盖 global dimension<br>或同时覆盖 dimension 与 stride</td>
@@ -1899,7 +1899,7 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 <col style="width: 20%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>能力维度</th>
 <th>Hopper / PTX 8.0–8.3</th>
 <th>Blackwell 主扩展 / PTX 8.6–8.8</th>
@@ -1908,56 +1908,56 @@ cp.async.bulk.tensor.4d.global.shared::cta.im2col_no_offs::w.bulk_group
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>descriptor</td>
 <td>tiled + 通用 im2col<br>基础 swizzle</td>
 <td>W-only im2col<br>sub-byte 类型<br>atomic swizzle、<code>96 B</code> swizzle</td>
 <td>无变化</td>
 <td>descriptor 本体无新增字段</td>
 </tr>
-<tr class="even">
+<tr>
 <td>shared destination</td>
 <td>cluster-addressed</td>
 <td>增加 CTA-local destination</td>
 <td>—</td>
 <td>保留</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>线性 bulk copy</td>
 <td>整段 copy</td>
 <td>增加重复 16 B byte mask</td>
 <td>增加边缘 OOB<br>与 strong-operation 语义</td>
 <td>增加 validity report</td>
 </tr>
-<tr class="even">
+<tr>
 <td>tiled access</td>
 <td>连续 tile</td>
 <td>四行 gather/scatter</td>
 <td>—</td>
 <td>32-bit multicast mask</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>im2col instruction</td>
 <td>通用 offsets</td>
 <td>W-only load variants</td>
 <td>—</td>
 <td>W-only no-offset store/reduce</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CTA 协作表达</td>
 <td>destination/multicast</td>
 <td>CTA-pair mbarrier routing</td>
 <td>—</td>
 <td>multicast mask 扩到 32 bit</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>descriptor 动态使用</td>
 <td>device-side replace + proxy publish</td>
 <td>replace 支持新的 element/swizzle 值</td>
 <td>—</td>
 <td>指令级 address/dimension/stride override</td>
 </tr>
-<tr class="even">
+<tr>
 <td>cache 控制</td>
 <td>cache-policy hint<br>L2 prefetch</td>
 <td>保留</td>

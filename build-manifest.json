@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "mode": "published",
-  "source_commit": "93eb1cefe92b4c9202cced855b0c8a9117640de2",
-  "built_utc": "2026-11-09T08:21:35.427176+00:00",
+  "source_commit": "fc946fed8ff72327de4193cc6d0356f76d905e7f",
+  "built_utc": "2026-12-07T03:22:02.857735+00:00",
   "pages": [
     "index.html",
     "hardware/nvidia-tma/index.html",
@@ -17,29 +17,22 @@
     "models/deepseek-v4.1-flash/02-layer0.html",
     "models/deepseek-v4.1-flash/03-layer1.html",
     "models/deepseek-v4.1-flash/04-layer2.html",
+    "models/deepseek-v4.1-flash/05-layer3-7.html",
     "legacy/index.html"
   ],
   "legacy_file_count": 23,
   "files": {
-    ".nojekyll": {
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "bytes": 0
-    },
-    "index.html": {
-      "sha256": "a9fb1ee7428a3a9bdedb9eb48d514033ba56846c5a9da13855e6d16ac3f256ea",
-      "bytes": 6038
-    },
     "404.html": {
       "sha256": "146d6ae69b10385fdadbc5a55a5b55115c13d6a40a05728b2bad212572d13ae2",
       "bytes": 171
     },
-    "_static/viewer.js": {
-      "sha256": "6be957ef1f9b6fa346830bb1817357c62820e2e8629200eb6d7f79a23e2ec244",
-      "bytes": 5286
+    "index.html": {
+      "sha256": "e6cccb6b27e86a98a5eeb7f1df8f5237a9687caa94af6698dfec446e3755f053",
+      "bytes": 6454
     },
-    "_static/site.css": {
-      "sha256": "ad8b3e0d7f83537f6080c74758d354313da0fa2437c8f1403a38fdba5d5124af",
-      "bytes": 6959
+    ".nojekyll": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
     },
     "archives/index.html": {
       "sha256": "b2ca4e9ea9bd5c95714ef26baad8b1a24defc987c4592328569157a2be676a1e",
@@ -61,129 +54,361 @@
       "sha256": "36e2c59bdd1ce2babce3ea76587a6f8fbed92fc7e1070bc13bc3b8281ee9d691",
       "bytes": 7178
     },
-    "js/jquery-3.6.4.min.js": {
-      "sha256": "a0fe8723dcf55da64d06b25446d0a8513e52527c45afcb37073465f9c6f352af",
-      "bytes": 89795
+    "categories/教程/index.html": {
+      "sha256": "95c6684ffd5ee31b3cfefb993e13f785124fca1e883d07521eb59401732ed123",
+      "bytes": 7462
+    },
+    "categories/技术分享/index.html": {
+      "sha256": "4eba19ce09216eaaaa3f8a2765721972958ac617d2e79621a3cd23f98c27e63e",
+      "bytes": 6655
+    },
+    "models/deepseek-v4.1-flash/05-layer3-7.html": {
+      "sha256": "64019aeef1e56c34193130ed2804f36cbaa2092a8a86c4669c542809790bff33",
+      "bytes": 51322
+    },
+    "models/deepseek-v4.1-flash/02-layer0.html": {
+      "sha256": "909b7161169a25351f6ae6d94c61a663603b41f41d9aa77bc2ab87364791f112",
+      "bytes": 252797
+    },
+    "models/deepseek-v4.1-flash/03-layer1.html": {
+      "sha256": "1d96ab7d972683c78c94a94befc909243ecd67be13d9b034d82c04378973e30a",
+      "bytes": 108190
+    },
+    "models/deepseek-v4.1-flash/04-layer2.html": {
+      "sha256": "b809b4477594d6591f5dd39de7c240969782aefa702f71f34c46cea9d7ca531a",
+      "bytes": 91706
+    },
+    "models/deepseek-v4.1-flash/index.html": {
+      "sha256": "d49782cd9c07f517f9a81991a1e21a446824a0bd056dd3b3fb7df9929e12bdf2",
+      "bytes": 9576
+    },
+    "models/deepseek-v4.1-flash/assets/18_layer2_attention_pipeline.png": {
+      "sha256": "092a2e22899d215f5aa26ec871c892d60f774992f1fd1c43ad24284531dc2119",
+      "bytes": 160625
+    },
+    "models/deepseek-v4.1-flash/assets/15_layer1_overview.png": {
+      "sha256": "d943ac465756141b0212075597e20353fdfa0a3cdceba60051edf7e41aecd3db",
+      "bytes": 207156
+    },
+    "models/deepseek-v4.1-flash/assets/21_layer2_indexer.png": {
+      "sha256": "bb529e1d924e07379a5736b85806342084ce82ea19795e4901ddf30a689547db",
+      "bytes": 348228
+    },
+    "models/deepseek-v4.1-flash/assets/11_moe_expert_parameter_gather.png": {
+      "sha256": "e55c1fd5c87cb6dfd695328e64887a65aa12cb0f847e2f17eae2095108ea323f",
+      "bytes": 57192
+    },
+    "models/deepseek-v4.1-flash/assets/08_swa_output_projection.png": {
+      "sha256": "2b9dc7a6f8d0eecd507636fc6d42e6f680fe50e4cd8940dd1b2914914f493753",
+      "bytes": 87236
+    },
+    "models/deepseek-v4.1-flash/assets/19_layer2_q_local_kv.png": {
+      "sha256": "228ee456a6ce4fc6113c5d3cd5a2bd936fa3dda01b42feb9d263e6a0b45d5f99",
+      "bytes": 138552
+    },
+    "models/deepseek-v4.1-flash/assets/22_layer2_kv_index_merge.png": {
+      "sha256": "f678df14915c045de055b388246feed377a243bbe8909f81de20e1a66b828228",
+      "bytes": 247272
+    },
+    "models/deepseek-v4.1-flash/assets/05_mhc_hc_post.png": {
+      "sha256": "4504665352aae880f405ea54e98a48f21135f3389dec28120baf273555a4e82f",
+      "bytes": 122617
+    },
+    "models/deepseek-v4.1-flash/assets/13_layer1_engram_lookup.png": {
+      "sha256": "9fa88df0777843159dc0e8c0ef0e0417a5d23b034977ab703981fc321f09789c",
+      "bytes": 164036
+    },
+    "models/deepseek-v4.1-flash/assets/17_layer2_overview.png": {
+      "sha256": "6cc3f18169315d99502677bf9d3d7e1676a2be2ba3dcd7ff00fd37993a7e083d",
+      "bytes": 205926
+    },
+    "models/deepseek-v4.1-flash/assets/03_1_mhc_pre_post.png": {
+      "sha256": "d387d536334b695fd9927577825d97468a7fd47ad73307d33169a5ef4b4c4e31",
+      "bytes": 59265
+    },
+    "models/deepseek-v4.1-flash/assets/12_moe_expert_computation.png": {
+      "sha256": "d6c0ed30a0dbd46ad256c77f37e68e9900c0a68c963e5d61ad50cccd3f070f1f",
+      "bytes": 220575
+    },
+    "models/deepseek-v4.1-flash/assets/chapter2_mhc_overview.png": {
+      "sha256": "646af2116042d1d19e685ec4340d90307ab5ffd5f7e3506a2045d19bf7bcb59b",
+      "bytes": 107358
+    },
+    "models/deepseek-v4.1-flash/assets/10_moe_router.png": {
+      "sha256": "99f7aefcb94fbf07b896f808129c9f169e75274e9076f8f1965fb0aaa3d11f4c",
+      "bytes": 73588
+    },
+    "models/deepseek-v4.1-flash/assets/16_layer2_compressor.png": {
+      "sha256": "de5c122fe0edf50eaa601cca00f20a17dffd3ab864be2a692b5543907bd80f51",
+      "bytes": 160824
+    },
+    "models/deepseek-v4.1-flash/assets/01_layer0_overview.png": {
+      "sha256": "a52bd1c7634acc9b079d112622f96141457715b8811cf3b8f083913a569f95dc",
+      "bytes": 179132
+    },
+    "models/deepseek-v4.1-flash/assets/chapter4_swa_overview.png": {
+      "sha256": "b6e11ee29ff83ca7f1f149bb0926d870a745bdbad3e721879426e20105b2d265",
+      "bytes": 91135
+    },
+    "models/deepseek-v4.1-flash/assets/06_swa_q_kv_window.png": {
+      "sha256": "6635b9956d4537802f28689c3842d82aa00bcd77c9094462a28d19808d7000d1",
+      "bytes": 137580
+    },
+    "models/deepseek-v4.1-flash/assets/02_mhc_mixes_raw.png": {
+      "sha256": "9d001453c52485f45ffbdbf6cdc49b0b5f50deffce17cfeecd8141758bb1d290",
+      "bytes": 91375
+    },
+    "models/deepseek-v4.1-flash/assets/09_rmsnorm_forward.png": {
+      "sha256": "836759840757f9aa7d56ac4fbd05ceb42b593c4be4ee7d927d8c6ff9fb8c032c",
+      "bytes": 81272
+    },
+    "models/deepseek-v4.1-flash/assets/layer1_hc_pre_dynamic.png": {
+      "sha256": "9774719939a81a18350aa1625985e6948caf41aae1632fa23d782829bf881b35",
+      "bytes": 54286
+    },
+    "models/deepseek-v4.1-flash/assets/04_mhc_hc_pre.png": {
+      "sha256": "80c2d5e1b6cfe489736e301479d656899c187d3d27bab8d10e328006674b2957",
+      "bytes": 62537
+    },
+    "models/deepseek-v4.1-flash/assets/07_swa_mask_sink_softmax.png": {
+      "sha256": "3249e657b9c0aeda6fe8441bfbbf445e26192aa4b54a76d0c7b02720cbb6486b",
+      "bytes": 81926
+    },
+    "models/deepseek-v4.1-flash/assets/chapter5_moe_overview.png": {
+      "sha256": "a520aaad55f20d2a983e5e0975de1134e90ba8520541e30f8d5fa86543e6c18f",
+      "bytes": 147454
+    },
+    "models/deepseek-v4.1-flash/assets/chapter2_layer1_engram_overview.png": {
+      "sha256": "67fabfb6a705fedb87ea4a27d7a257d9dcf2c750109eb87003e52574dc47eb6d",
+      "bytes": 31811
+    },
+    "models/deepseek-v4.1-flash/assets/23_layer3_7_attention_reuse.png": {
+      "sha256": "7dba1c59e4fd195450a896cb37b59103805f98b22280d770646f4f460209552a",
+      "bytes": 174427
+    },
+    "models/deepseek-v4.1-flash/assets/03_2_mhc_comb.png": {
+      "sha256": "d31431f9619eead2b099b4a6f66b9ee35de713e4f8c356249ff4c122a891137a",
+      "bytes": 79254
+    },
+    "models/deepseek-v4.1-flash/assets/24_layer3_7_overview.png": {
+      "sha256": "10099d68725f062ed8dfeacaed2124e0b50d2b943fd2188b3df7c6a27f7adeb3",
+      "bytes": 205833
+    },
+    "models/deepseek-v4.1-flash/assets/14_layer1_engram_computation.png": {
+      "sha256": "f37920efc6a8a1d3af1ebb5a65ac313773931a3879e2cfe1f2f43528d37c4ff5",
+      "bytes": 131809
+    },
+    "models/deepseek-v4.1-flash/assets/20_layer0_swa_mask_sink_softmax.png": {
+      "sha256": "3249e657b9c0aeda6fe8441bfbbf445e26192aa4b54a76d0c7b02720cbb6486b",
+      "bytes": 81926
+    },
+    "models/deepseek-v4.1-flash/assets/25_layer2_shared_kv_indices.png": {
+      "sha256": "256b1fcb7cd9ba8242528ba3a33d88fbef847b4ad48999fe571bf6584f67132d",
+      "bytes": 278263
+    },
+    "2025/04/21/hello-world/index.html": {
+      "sha256": "660ffa528e33e110b6f7e8c5bd02311536c922232c92b2f04f6c40fa8638d0bd",
+      "bytes": 10498
+    },
+    "2025/04/21/hexo-blog-setup-guide/index.html": {
+      "sha256": "92cdf39486a8211a6a233b6243f8c4a718e1d27627485ed3b52d753f2897f84a",
+      "bytes": 17847
     },
     "js/script.js": {
       "sha256": "dbcc7147835f4c52214937d268e8b66bada9f945c3570c68328b1ed7578c205e",
       "bytes": 4125
     },
-    "hardware/nvidia-tma/02-hopper-ptx.html": {
-      "sha256": "b6a44f88dc938bee29d1a3225e887799223e72e9fb9d21b3b748351f683435ef",
-      "bytes": 56696
+    "js/jquery-3.6.4.min.js": {
+      "sha256": "a0fe8723dcf55da64d06b25446d0a8513e52527c45afcb37073465f9c6f352af",
+      "bytes": 89795
     },
-    "hardware/nvidia-tma/03-blackwell-rubin-ptx.html": {
-      "sha256": "80506beecfe37267ba5e6a4d0d2c87982e1f1aac090af23afbffc46d472d2244",
-      "bytes": 86580
+    "tags/测试/index.html": {
+      "sha256": "546a07d5af645faf7f3191c1a6095e73792fcd533dc7be63e4668feecbd46593",
+      "bytes": 6620
     },
-    "hardware/nvidia-tma/01-overview.html": {
-      "sha256": "f67648f1f899ac7a741028bce6e5d2925a7110923bc6a5d8b8fee66e74653083",
-      "bytes": 36105
+    "tags/教程/index.html": {
+      "sha256": "95b8a3078e4388b69d7b4eab478582896ca2c78796731a678109f3a50f9bc42b",
+      "bytes": 7451
     },
-    "hardware/nvidia-tma/swizzle.html": {
-      "sha256": "a524da50680264995316819a51f08558e8f0fb059d0b5a9ffac70d8c3bd2d49f",
-      "bytes": 19476
+    "tags/Hexo/index.html": {
+      "sha256": "76e878889a6bfd42a9395e6da5c810ca7018a2acf672c2e7b81eb734d8240f3a",
+      "bytes": 7435
     },
-    "hardware/nvidia-tma/04-hardware-design.html": {
-      "sha256": "dd99b50332a3ebd968fa2eab4165d9d0af87a09ba8f806e6cd38ee27d51ad9fa",
-      "bytes": 87088
+    "tags/GitHub-Pages/index.html": {
+      "sha256": "d6990c7842c92720e2eddde93ac3a31b99b15060e9f163363fa5bb4e36e1408b",
+      "bytes": 6652
+    },
+    "tags/博客/index.html": {
+      "sha256": "86660cf480f962dd79f59d62f8dddea86b0b333f05fac3432cd34b86f75429f3",
+      "bytes": 7419
+    },
+    "fancybox/jquery.fancybox.min.css": {
+      "sha256": "5736e3eec0c34bfc288854b7b8d2a8f1e22e9e2e7dae3c8d1ad5dfb2d4734ad0",
+      "bytes": 12795
+    },
+    "fancybox/jquery.fancybox.min.js": {
+      "sha256": "cadda460ccb4c3c01bb45f3d5976f63f5adf8dc3ff1d31cb4fbd3ded4f18e5bf",
+      "bytes": 68253
+    },
+    "legacy/index.html": {
+      "sha256": "fe40d1c45b4d912113a9c62fca887a4210afa0cbf307c6e0110cac21f8f242eb",
+      "bytes": 4938
+    },
+    "2024/01/09/my-first-blog/index.html": {
+      "sha256": "bfe0da1caafa8ce0f0613f0ba4e4c8a59d584e8414de71663b424e203aab28e6",
+      "bytes": 10511
+    },
+    "2024/01/21/deploy-to-github-pages/index.html": {
+      "sha256": "c0684be809086c222a36a792047269d6ba41b8bc32152e32ae76eaac1471e95b",
+      "bytes": 14293
+    },
+    "css/style.css": {
+      "sha256": "60f50f29060e0c5efa3a360d4f107aa8dd7046bfcaafcda43455853f4f0a0c25",
+      "bytes": 23960
+    },
+    "css/images/banner.jpg": {
+      "sha256": "2082212ea71f2527cce4ebad20c7269dece2015dd82b09f657670236f27fe92c",
+      "bytes": 224710
+    },
+    "_static/site.css": {
+      "sha256": "ad8b3e0d7f83537f6080c74758d354313da0fa2437c8f1403a38fdba5d5124af",
+      "bytes": 6959
+    },
+    "_static/viewer.js": {
+      "sha256": "6be957ef1f9b6fa346830bb1817357c62820e2e8629200eb6d7f79a23e2ec244",
+      "bytes": 5286
     },
     "hardware/nvidia-tma/references.html": {
-      "sha256": "0781f248dce9469b7e2de43e9a99f8dc282bddc7d2974f9e806da380f19554db",
-      "bytes": 11908
+      "sha256": "f6677e15ea6953283f00764b6f0c5633aad10e9399d1a982798f493c550ca372",
+      "bytes": 12146
     },
     "hardware/nvidia-tma/address-generation.html": {
-      "sha256": "fb8d91df57a7a1c0d578435b384a001fb86917931e2787fac629d57ca5570e37",
-      "bytes": 23067
+      "sha256": "77b8577db5d7820ea8d18e1a86fff74db96dcc2e9ecb0a9e8327f562630312df",
+      "bytes": 22846
+    },
+    "hardware/nvidia-tma/01-overview.html": {
+      "sha256": "b88ab50218447894801c5a1abf23d6c89f984e6992349761d612856c0cac4477",
+      "bytes": 35640
     },
     "hardware/nvidia-tma/index.html": {
-      "sha256": "4f8ec84fcd35ab51a2c5c4a930705c11e296cc561ee7be8c6f6824201186d1bc",
-      "bytes": 7339
+      "sha256": "f520849779e08d94cb6bc5b43b8f164412403b228a2a0021c3a9299c62e28d50",
+      "bytes": 7472
     },
-    "hardware/nvidia-tma/assets/17-tma-copy-directions.png": {
-      "sha256": "94a23c5caca24d2b8f8179799ff28734e48f85ca5ed2cf96d1e953bc1490b51b",
-      "bytes": 1600307
+    "hardware/nvidia-tma/02-hopper-ptx.html": {
+      "sha256": "023b99133fac2ad3f2ec6d84898159e5b14a1b6d788945ecd3318796fdc3ddde",
+      "bytes": 55111
     },
-    "hardware/nvidia-tma/assets/18-ptx-version-evolution.svg": {
-      "sha256": "e267b9cfc3e5f9cf3d6297199de67f0b28d1cd4ba744d4c1f012091718f0054c",
-      "bytes": 3702
+    "hardware/nvidia-tma/swizzle.html": {
+      "sha256": "78db4a562022847ca0cd7100576d1f6706da5c93ef8a4fe6a2290131907b41c7",
+      "bytes": 19549
     },
-    "hardware/nvidia-tma/assets/08-rubin-descriptor-override.svg": {
-      "sha256": "562aa45e948d2a2353058f2f3d9845a1026bbb7841b2532cab00a21473beecbc",
-      "bytes": 3985
+    "hardware/nvidia-tma/03-blackwell-rubin-ptx.html": {
+      "sha256": "1e4eeafd6e2a54ec67a2485b78602b5511e73d2f872217e3def328634c717789",
+      "bytes": 84102
+    },
+    "hardware/nvidia-tma/04-hardware-design.html": {
+      "sha256": "be8395d8ee2df0331653d477edeb34e78f41cb71fa66699ac11ff9b4bff589a6",
+      "bytes": 86290
     },
     "hardware/nvidia-tma/assets/09-im2col-to-gemm.svg": {
       "sha256": "4477862e569297d58222bc417696c099a3bdc9cd068e59477529e7d394710b2b",
       "bytes": 5162
     },
-    "hardware/nvidia-tma/assets/13-descriptor-update-paths.png": {
-      "sha256": "b6d35991df9c9a3228ac497be9bf0bffe9614665773eeb2c12bd4c5b81b5b93c",
-      "bytes": 1695581
-    },
-    "hardware/nvidia-tma/assets/01-tma-execution-model.svg": {
-      "sha256": "21fd9fd4b54fc4c58efb39879b1939884b6b57afd5c6659d7d56dae0e52b888f",
-      "bytes": 2707
-    },
-    "hardware/nvidia-tma/assets/20-descriptor-override.svg": {
-      "sha256": "254a60147e4dbb48819134460764a316702486a4d96759cd1dff0e2cb2e6fdfb",
-      "bytes": 4648
-    },
-    "hardware/nvidia-tma/assets/03-ampere-hopper-comparison.svg": {
-      "sha256": "ca0e0731b10725b69a6e804d6fcdb672c3f970c71324864feb0c2fa7d28d1372",
-      "bytes": 5128
-    },
-    "hardware/nvidia-tma/assets/11-layout-policy-fields.svg": {
-      "sha256": "8c5b37cb884b9fd50bec2b145175407d9601f3b279873ad8f84bfdc78c6ba58a",
-      "bytes": 5538
-    },
-    "hardware/nvidia-tma/assets/05-blackwell-features.svg": {
-      "sha256": "2ad231495f9bdd6df11a8278e85a3e4a737d7a38977adaabdc5a640eb2848818",
-      "bytes": 5719
-    },
-    "hardware/nvidia-tma/assets/15-ptx-memory-hierarchy.png": {
-      "sha256": "e9232bc39a7b12d0509033339fa6cef477f4f37beb47caee44f9747dd3ee6660",
-      "bytes": 108209
-    },
     "hardware/nvidia-tma/assets/10-tiled-descriptor-geometry.svg": {
       "sha256": "03ffdc2b36866c419bc32280629ae6c91293f6a43e2551f6afce230fa6fc82ad",
       "bytes": 4321
     },
-    "hardware/nvidia-tma/assets/21-tma-evolution-map.svg": {
-      "sha256": "0451d9680d822388ccd21817baabe4b8ebff2e9f6954712b23b63e33b25eab53",
-      "bytes": 9346
-    },
-    "hardware/nvidia-tma/assets/19-gather4-scatter4.svg": {
-      "sha256": "ab230794143dd73a216103150985e2c49036ae64b8517b62237b2afff034e266",
-      "bytes": 5235
-    },
-    "hardware/nvidia-tma/assets/06-blackwell-targets.svg": {
-      "sha256": "eaff463d083f08675af8a79577393249df0e5224f2947eb5bc72856cded70c79",
-      "bytes": 3466
-    },
-    "hardware/nvidia-tma/assets/02-first-generation-capabilities.svg": {
-      "sha256": "2014df35ae396d616f9230bbd773d627b06521aaeeb124d611d1bda925bd816f",
-      "bytes": 3448
-    },
-    "hardware/nvidia-tma/assets/12-im2col-fields.svg": {
-      "sha256": "95478b8874bbcc0375338ec414dfaeab54c3ebd32ccda8e81861b7ef194b3050",
-      "bytes": 4309
-    },
-    "hardware/nvidia-tma/assets/14-bulk-async-group.png": {
-      "sha256": "69618f1caa27e23afe843d3ef264313292ce08a3240177007468a794e85afae7",
-      "bytes": 1921171
+    "hardware/nvidia-tma/assets/18-ptx-version-evolution.svg": {
+      "sha256": "e267b9cfc3e5f9cf3d6297199de67f0b28d1cd4ba744d4c1f012091718f0054c",
+      "bytes": 3702
     },
     "hardware/nvidia-tma/assets/07-blackwell-ultra.svg": {
       "sha256": "b8f9bb950b92a1500bb00f875aea324a3a39956e82e73396cba298f76ddffb06",
       "bytes": 3074
     },
+    "hardware/nvidia-tma/assets/03-ampere-hopper-comparison.svg": {
+      "sha256": "ca0e0731b10725b69a6e804d6fcdb672c3f970c71324864feb0c2fa7d28d1372",
+      "bytes": 5128
+    },
+    "hardware/nvidia-tma/assets/13-descriptor-update-paths.png": {
+      "sha256": "b6d35991df9c9a3228ac497be9bf0bffe9614665773eeb2c12bd4c5b81b5b93c",
+      "bytes": 1695581
+    },
+    "hardware/nvidia-tma/assets/02-first-generation-capabilities.svg": {
+      "sha256": "2014df35ae396d616f9230bbd773d627b06521aaeeb124d611d1bda925bd816f",
+      "bytes": 3448
+    },
+    "hardware/nvidia-tma/assets/06-blackwell-targets.svg": {
+      "sha256": "eaff463d083f08675af8a79577393249df0e5224f2947eb5bc72856cded70c79",
+      "bytes": 3466
+    },
+    "hardware/nvidia-tma/assets/14-bulk-async-group.png": {
+      "sha256": "69618f1caa27e23afe843d3ef264313292ce08a3240177007468a794e85afae7",
+      "bytes": 1921171
+    },
+    "hardware/nvidia-tma/assets/05-blackwell-features.svg": {
+      "sha256": "2ad231495f9bdd6df11a8278e85a3e4a737d7a38977adaabdc5a640eb2848818",
+      "bytes": 5719
+    },
+    "hardware/nvidia-tma/assets/08-rubin-descriptor-override.svg": {
+      "sha256": "562aa45e948d2a2353058f2f3d9845a1026bbb7841b2532cab00a21473beecbc",
+      "bytes": 3985
+    },
+    "hardware/nvidia-tma/assets/19-gather4-scatter4.svg": {
+      "sha256": "ab230794143dd73a216103150985e2c49036ae64b8517b62237b2afff034e266",
+      "bytes": 5235
+    },
+    "hardware/nvidia-tma/assets/01-tma-execution-model.svg": {
+      "sha256": "21fd9fd4b54fc4c58efb39879b1939884b6b57afd5c6659d7d56dae0e52b888f",
+      "bytes": 2707
+    },
     "hardware/nvidia-tma/assets/04-h200-gh200.svg": {
       "sha256": "bc171e4c2065a63cbe3d733614aee2924c687820c74228d93d82a3ec121521c9",
       "bytes": 2606
     },
-    "hardware/nvidia-tma/assets/hardware/LRC_Figure_2B_US12020035B2.png": {
-      "sha256": "fc5ab50e7a31db272b0361033d9b012f3205834807d9ba465068ff177991f12e",
-      "bytes": 91294
+    "hardware/nvidia-tma/assets/12-im2col-fields.svg": {
+      "sha256": "95478b8874bbcc0375338ec414dfaeab54c3ebd32ccda8e81861b7ef194b3050",
+      "bytes": 4309
+    },
+    "hardware/nvidia-tma/assets/11-layout-policy-fields.svg": {
+      "sha256": "8c5b37cb884b9fd50bec2b145175407d9601f3b279873ad8f84bfdc78c6ba58a",
+      "bytes": 5538
+    },
+    "hardware/nvidia-tma/assets/21-tma-evolution-map.svg": {
+      "sha256": "0451d9680d822388ccd21817baabe4b8ebff2e9f6954712b23b63e33b25eab53",
+      "bytes": 9346
+    },
+    "hardware/nvidia-tma/assets/17-tma-copy-directions.png": {
+      "sha256": "94a23c5caca24d2b8f8179799ff28734e48f85ca5ed2cf96d1e953bc1490b51b",
+      "bytes": 1600307
+    },
+    "hardware/nvidia-tma/assets/20-descriptor-override.svg": {
+      "sha256": "254a60147e4dbb48819134460764a316702486a4d96759cd1dff0e2cb2e6fdfb",
+      "bytes": 4648
+    },
+    "hardware/nvidia-tma/assets/15-ptx-memory-hierarchy.png": {
+      "sha256": "e9232bc39a7b12d0509033339fa6cef477f4f37beb47caee44f9747dd3ee6660",
+      "bytes": 108209
+    },
+    "hardware/nvidia-tma/assets/address-generation/01-channel-grouping.svg": {
+      "sha256": "0a9c2a2f929e3b2e7e8416509014a407cf4898cc0d9bb81b845cac6915c99255",
+      "bytes": 6070
+    },
+    "hardware/nvidia-tma/assets/address-generation/02-pixel-box-bounds.svg": {
+      "sha256": "256c92444ea9798b1ad0f1a48aadab2a74e0448217938dd52f176d2ba76a71e3",
+      "bytes": 5973
+    },
+    "hardware/nvidia-tma/assets/address-generation/03-start-coordinate.svg": {
+      "sha256": "0490b0ab92aa79a3d21950c0cd0fe74bc5fd5865cce684bb4f404588dbd83bb4",
+      "bytes": 4424
+    },
+    "hardware/nvidia-tma/assets/hardware/Multicast_Figure_9A_US12020035B2.png": {
+      "sha256": "ca6f434727766a644358450e4749141076f60a8b82cb274d0ef3e780afbcf13a",
+      "bytes": 228908
+    },
+    "hardware/nvidia-tma/assets/hardware/US12141082B2_Table1_setup_en.png": {
+      "sha256": "beac746b4530c11eed7c459375247f6f93ae3ebe737c6f98a20e96db78c8ee7c",
+      "bytes": 315529
     },
     "hardware/nvidia-tma/assets/hardware/US20230289292A1_FIG2_load_and_completion_en.png": {
       "sha256": "1952a126dbb06ab9bfb44f4ca1251a82a6adc6d607c640d6fc70ed6e8d9be30b",
@@ -193,17 +418,21 @@
       "sha256": "f20623ae12ff99dfa05ab8023cf6c5638b1bd8ee7037cc753efdd290b14cc0c4",
       "bytes": 68887
     },
+    "hardware/nvidia-tma/assets/hardware/US12141082B2_FIG7B_request_generator_en.png": {
+      "sha256": "7143ab464bd245994ba24541cb7514ecc218040947f2067000bf8557dd17ab17",
+      "bytes": 143303
+    },
+    "hardware/nvidia-tma/assets/hardware/LRC_Figure_2B_US12020035B2.png": {
+      "sha256": "fc5ab50e7a31db272b0361033d9b012f3205834807d9ba465068ff177991f12e",
+      "bytes": 91294
+    },
     "hardware/nvidia-tma/assets/hardware/Multicast_Figure_9B_US12020035B2.png": {
       "sha256": "743d0f3822ec17f3d71076f77f4082801e24c2765aea0b96d3aca0864d5ac077",
       "bytes": 283433
     },
-    "hardware/nvidia-tma/assets/hardware/US12141082B2_Table1_setup_en.png": {
-      "sha256": "beac746b4530c11eed7c459375247f6f93ae3ebe737c6f98a20e96db78c8ee7c",
-      "bytes": 315529
-    },
-    "hardware/nvidia-tma/assets/hardware/US12141082B2_FIG7B_request_generator_en.png": {
-      "sha256": "7143ab464bd245994ba24541cb7514ecc218040947f2067000bf8557dd17ab17",
-      "bytes": 143303
+    "hardware/nvidia-tma/assets/hardware/US20230289292A1_FIG5_parameter_partition_en.png": {
+      "sha256": "b835456169e482a06544ffff32ccbb2d404ccfdc202e0ceaf91f108551e9b9f0",
+      "bytes": 172437
     },
     "hardware/nvidia-tma/assets/hardware/US20230289292A1_FIG1_system_context_en.png": {
       "sha256": "2cd7ce0743ff5ba45fc2eaa7652739c868e68e4313100e460d096d88d0000914",
@@ -212,14 +441,6 @@
     "hardware/nvidia-tma/assets/hardware/Multicast_Figure_2A_US12020035B2.png": {
       "sha256": "e25dc2977a4d2d3fed921eaf3138e3016bdc5f3cce8aa4dda16c9709de0de35d",
       "bytes": 173920
-    },
-    "hardware/nvidia-tma/assets/hardware/US20230289292A1_FIG5_parameter_partition_en.png": {
-      "sha256": "b835456169e482a06544ffff32ccbb2d404ccfdc202e0ceaf91f108551e9b9f0",
-      "bytes": 172437
-    },
-    "hardware/nvidia-tma/assets/hardware/Multicast_Figure_9A_US12020035B2.png": {
-      "sha256": "ca6f434727766a644358450e4749141076f60a8b82cb274d0ef3e780afbcf13a",
-      "bytes": 228908
     },
     "hardware/nvidia-tma/assets/swizzle/02-layered-exchange-xor.svg": {
       "sha256": "059339b7311282cdc04ecc9a1c48a7839b13f0b8f600ed979d4549a63d90198a",
@@ -232,210 +453,6 @@
     "hardware/nvidia-tma/assets/swizzle/03-nvidia-swizzle-patterns.png": {
       "sha256": "28683f8818a056c5f2df9b313345cc6d77d316f044af6cb184cb4bcc3badf2bc",
       "bytes": 55210
-    },
-    "hardware/nvidia-tma/assets/address-generation/03-start-coordinate.svg": {
-      "sha256": "0490b0ab92aa79a3d21950c0cd0fe74bc5fd5865cce684bb4f404588dbd83bb4",
-      "bytes": 4424
-    },
-    "hardware/nvidia-tma/assets/address-generation/01-channel-grouping.svg": {
-      "sha256": "0a9c2a2f929e3b2e7e8416509014a407cf4898cc0d9bb81b845cac6915c99255",
-      "bytes": 6070
-    },
-    "hardware/nvidia-tma/assets/address-generation/02-pixel-box-bounds.svg": {
-      "sha256": "256c92444ea9798b1ad0f1a48aadab2a74e0448217938dd52f176d2ba76a71e3",
-      "bytes": 5973
-    },
-    "2025/04/21/hexo-blog-setup-guide/index.html": {
-      "sha256": "92cdf39486a8211a6a233b6243f8c4a718e1d27627485ed3b52d753f2897f84a",
-      "bytes": 17847
-    },
-    "2025/04/21/hello-world/index.html": {
-      "sha256": "660ffa528e33e110b6f7e8c5bd02311536c922232c92b2f04f6c40fa8638d0bd",
-      "bytes": 10498
-    },
-    "models/deepseek-v4.1-flash/03-layer1.html": {
-      "sha256": "55e70bd5b48c33bd9dc61ff35fd9fe2b02f222d0fe931072b683e7dd88399072",
-      "bytes": 108807
-    },
-    "models/deepseek-v4.1-flash/02-layer0.html": {
-      "sha256": "33bfd9b6f384d5367e499af5c1394af474fdfc5606fbdfe06af09c7c4a086413",
-      "bytes": 254342
-    },
-    "models/deepseek-v4.1-flash/index.html": {
-      "sha256": "49c06333892be6cb56f2e363085fae57bbb612738ac34e5728860173df88406f",
-      "bytes": 9011
-    },
-    "models/deepseek-v4.1-flash/04-layer2.html": {
-      "sha256": "a3e226f123d59f31085dfa1f55a7549c5a62911784b5bcd02e2d96627d844917",
-      "bytes": 92058
-    },
-    "models/deepseek-v4.1-flash/assets/18_layer2_attention_pipeline.png": {
-      "sha256": "092a2e22899d215f5aa26ec871c892d60f774992f1fd1c43ad24284531dc2119",
-      "bytes": 160625
-    },
-    "models/deepseek-v4.1-flash/assets/16_layer2_compressor.png": {
-      "sha256": "de5c122fe0edf50eaa601cca00f20a17dffd3ab864be2a692b5543907bd80f51",
-      "bytes": 160824
-    },
-    "models/deepseek-v4.1-flash/assets/chapter4_swa_overview.png": {
-      "sha256": "b6e11ee29ff83ca7f1f149bb0926d870a745bdbad3e721879426e20105b2d265",
-      "bytes": 91135
-    },
-    "models/deepseek-v4.1-flash/assets/03_2_mhc_comb.png": {
-      "sha256": "d31431f9619eead2b099b4a6f66b9ee35de713e4f8c356249ff4c122a891137a",
-      "bytes": 79254
-    },
-    "models/deepseek-v4.1-flash/assets/14_layer1_engram_computation.png": {
-      "sha256": "f37920efc6a8a1d3af1ebb5a65ac313773931a3879e2cfe1f2f43528d37c4ff5",
-      "bytes": 131809
-    },
-    "models/deepseek-v4.1-flash/assets/chapter2_mhc_overview.png": {
-      "sha256": "646af2116042d1d19e685ec4340d90307ab5ffd5f7e3506a2045d19bf7bcb59b",
-      "bytes": 107358
-    },
-    "models/deepseek-v4.1-flash/assets/chapter2_layer1_engram_overview.png": {
-      "sha256": "67fabfb6a705fedb87ea4a27d7a257d9dcf2c750109eb87003e52574dc47eb6d",
-      "bytes": 31811
-    },
-    "models/deepseek-v4.1-flash/assets/chapter5_moe_overview.png": {
-      "sha256": "a520aaad55f20d2a983e5e0975de1134e90ba8520541e30f8d5fa86543e6c18f",
-      "bytes": 147454
-    },
-    "models/deepseek-v4.1-flash/assets/21_layer2_indexer.png": {
-      "sha256": "bb529e1d924e07379a5736b85806342084ce82ea19795e4901ddf30a689547db",
-      "bytes": 348228
-    },
-    "models/deepseek-v4.1-flash/assets/02_mhc_mixes_raw.png": {
-      "sha256": "9d001453c52485f45ffbdbf6cdc49b0b5f50deffce17cfeecd8141758bb1d290",
-      "bytes": 91375
-    },
-    "models/deepseek-v4.1-flash/assets/03_1_mhc_pre_post.png": {
-      "sha256": "d387d536334b695fd9927577825d97468a7fd47ad73307d33169a5ef4b4c4e31",
-      "bytes": 59265
-    },
-    "models/deepseek-v4.1-flash/assets/13_layer1_engram_lookup.png": {
-      "sha256": "9fa88df0777843159dc0e8c0ef0e0417a5d23b034977ab703981fc321f09789c",
-      "bytes": 164036
-    },
-    "models/deepseek-v4.1-flash/assets/06_swa_q_kv_window.png": {
-      "sha256": "6635b9956d4537802f28689c3842d82aa00bcd77c9094462a28d19808d7000d1",
-      "bytes": 137580
-    },
-    "models/deepseek-v4.1-flash/assets/15_layer1_overview.png": {
-      "sha256": "d943ac465756141b0212075597e20353fdfa0a3cdceba60051edf7e41aecd3db",
-      "bytes": 207156
-    },
-    "models/deepseek-v4.1-flash/assets/04_mhc_hc_pre.png": {
-      "sha256": "80c2d5e1b6cfe489736e301479d656899c187d3d27bab8d10e328006674b2957",
-      "bytes": 62537
-    },
-    "models/deepseek-v4.1-flash/assets/08_swa_output_projection.png": {
-      "sha256": "2b9dc7a6f8d0eecd507636fc6d42e6f680fe50e4cd8940dd1b2914914f493753",
-      "bytes": 87236
-    },
-    "models/deepseek-v4.1-flash/assets/layer1_hc_pre_dynamic.png": {
-      "sha256": "9774719939a81a18350aa1625985e6948caf41aae1632fa23d782829bf881b35",
-      "bytes": 54286
-    },
-    "models/deepseek-v4.1-flash/assets/01_layer0_overview.png": {
-      "sha256": "a52bd1c7634acc9b079d112622f96141457715b8811cf3b8f083913a569f95dc",
-      "bytes": 179132
-    },
-    "models/deepseek-v4.1-flash/assets/19_layer2_q_local_kv.png": {
-      "sha256": "228ee456a6ce4fc6113c5d3cd5a2bd936fa3dda01b42feb9d263e6a0b45d5f99",
-      "bytes": 138552
-    },
-    "models/deepseek-v4.1-flash/assets/10_moe_router.png": {
-      "sha256": "99f7aefcb94fbf07b896f808129c9f169e75274e9076f8f1965fb0aaa3d11f4c",
-      "bytes": 73588
-    },
-    "models/deepseek-v4.1-flash/assets/12_moe_expert_computation.png": {
-      "sha256": "d6c0ed30a0dbd46ad256c77f37e68e9900c0a68c963e5d61ad50cccd3f070f1f",
-      "bytes": 220575
-    },
-    "models/deepseek-v4.1-flash/assets/07_swa_mask_sink_softmax.png": {
-      "sha256": "3249e657b9c0aeda6fe8441bfbbf445e26192aa4b54a76d0c7b02720cbb6486b",
-      "bytes": 81926
-    },
-    "models/deepseek-v4.1-flash/assets/22_layer2_kv_index_merge.png": {
-      "sha256": "f678df14915c045de055b388246feed377a243bbe8909f81de20e1a66b828228",
-      "bytes": 247272
-    },
-    "models/deepseek-v4.1-flash/assets/09_rmsnorm_forward.png": {
-      "sha256": "836759840757f9aa7d56ac4fbd05ceb42b593c4be4ee7d927d8c6ff9fb8c032c",
-      "bytes": 81272
-    },
-    "models/deepseek-v4.1-flash/assets/05_mhc_hc_post.png": {
-      "sha256": "4504665352aae880f405ea54e98a48f21135f3389dec28120baf273555a4e82f",
-      "bytes": 122617
-    },
-    "models/deepseek-v4.1-flash/assets/11_moe_expert_parameter_gather.png": {
-      "sha256": "e55c1fd5c87cb6dfd695328e64887a65aa12cb0f847e2f17eae2095108ea323f",
-      "bytes": 57192
-    },
-    "models/deepseek-v4.1-flash/assets/20_layer0_swa_mask_sink_softmax.png": {
-      "sha256": "3249e657b9c0aeda6fe8441bfbbf445e26192aa4b54a76d0c7b02720cbb6486b",
-      "bytes": 81926
-    },
-    "models/deepseek-v4.1-flash/assets/17_layer2_overview.png": {
-      "sha256": "6cc3f18169315d99502677bf9d3d7e1676a2be2ba3dcd7ff00fd37993a7e083d",
-      "bytes": 205926
-    },
-    "categories/教程/index.html": {
-      "sha256": "95c6684ffd5ee31b3cfefb993e13f785124fca1e883d07521eb59401732ed123",
-      "bytes": 7462
-    },
-    "categories/技术分享/index.html": {
-      "sha256": "4eba19ce09216eaaaa3f8a2765721972958ac617d2e79621a3cd23f98c27e63e",
-      "bytes": 6655
-    },
-    "css/style.css": {
-      "sha256": "60f50f29060e0c5efa3a360d4f107aa8dd7046bfcaafcda43455853f4f0a0c25",
-      "bytes": 23960
-    },
-    "css/images/banner.jpg": {
-      "sha256": "2082212ea71f2527cce4ebad20c7269dece2015dd82b09f657670236f27fe92c",
-      "bytes": 224710
-    },
-    "2024/01/21/deploy-to-github-pages/index.html": {
-      "sha256": "c0684be809086c222a36a792047269d6ba41b8bc32152e32ae76eaac1471e95b",
-      "bytes": 14293
-    },
-    "2024/01/09/my-first-blog/index.html": {
-      "sha256": "bfe0da1caafa8ce0f0613f0ba4e4c8a59d584e8414de71663b424e203aab28e6",
-      "bytes": 10511
-    },
-    "legacy/index.html": {
-      "sha256": "85a10b7c9602a73f1fbc80b47e30ea27f661322b9db785afa7bd3fc7a0862fab",
-      "bytes": 4706
-    },
-    "tags/教程/index.html": {
-      "sha256": "95b8a3078e4388b69d7b4eab478582896ca2c78796731a678109f3a50f9bc42b",
-      "bytes": 7451
-    },
-    "tags/测试/index.html": {
-      "sha256": "546a07d5af645faf7f3191c1a6095e73792fcd533dc7be63e4668feecbd46593",
-      "bytes": 6620
-    },
-    "tags/Hexo/index.html": {
-      "sha256": "76e878889a6bfd42a9395e6da5c810ca7018a2acf672c2e7b81eb734d8240f3a",
-      "bytes": 7435
-    },
-    "tags/博客/index.html": {
-      "sha256": "86660cf480f962dd79f59d62f8dddea86b0b333f05fac3432cd34b86f75429f3",
-      "bytes": 7419
-    },
-    "tags/GitHub-Pages/index.html": {
-      "sha256": "d6990c7842c92720e2eddde93ac3a31b99b15060e9f163363fa5bb4e36e1408b",
-      "bytes": 6652
-    },
-    "fancybox/jquery.fancybox.min.css": {
-      "sha256": "5736e3eec0c34bfc288854b7b8d2a8f1e22e9e2e7dae3c8d1ad5dfb2d4734ad0",
-      "bytes": 12795
-    },
-    "fancybox/jquery.fancybox.min.js": {
-      "sha256": "cadda460ccb4c3c01bb45f3d5976f63f5adf8dc3ff1d31cb4fbd3ded4f18e5bf",
-      "bytes": 68253
     }
   }
 }

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计 · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
 <body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
-<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/02-hopper-ptx.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
-<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第二章hopper-第一代-tma-的-ptx-设计">第二章：Hopper 第一代 TMA 的 PTX 设计</h1>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/02-hopper-ptx.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第二章hopper-第一代-tma-的-ptx-设计">第二章：Hopper 第一代 TMA 的 PTX 设计</h1>
 <blockquote>
 <p>本文是 <a href="index.html">NVIDIA TMA 调研系列</a> 第二章，聚焦 Hopper/PTX 8.0–8.3。上一篇：<a href="01-overview.html">NVIDIA 产品迭代与 TMA 概述</a>；下一篇：<a href="03-blackwell-rubin-ptx.html">Blackwell 与 Rubin 的 TMA PTX 演进</a>；引用编号见<a href="references.html">参考资料索引</a>。</p>
 </blockquote>
@@ -30,7 +30,7 @@ typedef struct CUtensorMap_st {
 <col style="width: 21%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th style="text-align: right;">数量</th>
 <th style="text-align: right;">API 输入类型</th>
@@ -38,67 +38,67 @@ typedef struct CUtensorMap_st {
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>tensorDataType</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">enum</td>
 <td>13 种数据类型，枚举值 0–12</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensorRank</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;"><code>uint32_t</code></td>
 <td>1–5</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>globalAddress</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">pointer</td>
 <td>无 interleave 或 16 B interleave 时至少 16 B 对齐；32 B interleave 时至少 32 B 对齐</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>globalDim[i]</code></td>
 <td style="text-align: right;">rank</td>
 <td style="text-align: right;"><code>uint64_t[]</code></td>
 <td>每维 1–2³² 个元素</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>globalStrides[i]</code></td>
 <td style="text-align: right;">rank − 1</td>
 <td style="text-align: right;"><code>uint64_t[]</code></td>
 <td>byte；16 B 的倍数且 <code>&lt; 2⁴⁰</code>；32 B interleave 时为 32 B 的倍数</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>boxDim[i]</code></td>
 <td style="text-align: right;">rank</td>
 <td style="text-align: right;"><code>uint32_t[]</code></td>
 <td>每维 1–256 个元素</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>elementStrides[i]</code></td>
 <td style="text-align: right;">rank</td>
 <td style="text-align: right;"><code>uint32_t[]</code></td>
 <td>每维 1–8 个元素</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>interleave</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">enum</td>
 <td>none、16 B、32 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>swizzle</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">enum</td>
 <td>none、32 B、64 B、128 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>l2Promotion</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">enum</td>
 <td>none、64 B、128 B、256 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>oobFill</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">enum</td>
@@ -116,7 +116,7 @@ typedef struct CUtensorMap_st {
 <col style="width: 21%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th style="text-align: right;">数量</th>
 <th style="text-align: right;">API 输入类型</th>
@@ -124,25 +124,25 @@ typedef struct CUtensorMap_st {
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>pixelBoxLowerCorner[]</code></td>
 <td style="text-align: right;">rank − 2</td>
 <td style="text-align: right;"><code>int32_t[]</code></td>
 <td>3D：1 个 16-bit signed 值；4D：2 个 8-bit signed 值；5D：3 个 4-bit signed 值</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>pixelBoxUpperCorner[]</code></td>
 <td style="text-align: right;">rank − 2</td>
 <td style="text-align: right;"><code>int32_t[]</code></td>
 <td>与 lower corner 相同</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>channelsPerPixel</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;"><code>uint32_t</code></td>
 <td><code>≤ 256</code>；CUDA 12.0 文档未另列非零下限</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>pixelsPerColumn</code></td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;"><code>uint32_t</code></td>
@@ -157,74 +157,74 @@ typedef struct CUtensorMap_st {
 <p>描述 global tensor 元素如何解释，也决定 TMA load、store 和 reduce 的元素语义。Hopper/CUDA 12.0 的枚举为：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th style="text-align: right;">API 值</th>
 <th>类型</th>
 <th>元素大小或语义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">0</td>
 <td><code>UINT8</code></td>
 <td>1 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">1</td>
 <td><code>UINT16</code></td>
 <td>2 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">2</td>
 <td><code>UINT32</code></td>
 <td>4 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">3</td>
 <td><code>INT32</code></td>
 <td>4 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">4</td>
 <td><code>UINT64</code></td>
 <td>8 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">5</td>
 <td><code>INT64</code></td>
 <td>8 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">6</td>
 <td><code>FLOAT16</code></td>
 <td>2 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">7</td>
 <td><code>FLOAT32</code></td>
 <td>4 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">8</td>
 <td><code>FLOAT64</code></td>
 <td>8 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">9</td>
 <td><code>BFLOAT16</code></td>
 <td>2 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">10</td>
 <td><code>FLOAT32_FTZ</code></td>
 <td>4 B；global reduction 使用 FTZ 语义</td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;">11</td>
 <td><code>TFLOAT32</code></td>
 <td>global 按 FP32，shared 侧按 TF32 表达</td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;">12</td>
 <td><code>TFLOAT32_FTZ</code></td>
 <td>TF32 搬运并带 global reduction FTZ 语义</td>
@@ -270,7 +270,7 @@ typedef struct CUtensorMap_st {
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令</th>
 <th>使用 tensor map</th>
 <th>功能</th>
@@ -278,73 +278,73 @@ typedef struct CUtensorMap_st {
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>prefetch.{const\|param}.tensormap</code></td>
 <td>是</td>
 <td>预取 descriptor 本身</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk</code></td>
 <td>否</td>
 <td>一维连续 bulk copy</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.reduce.async.bulk</code></td>
 <td>否</td>
 <td>一维连续 bulk copy + reduction</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.prefetch</code></td>
 <td>否</td>
 <td>一维连续区域预取到 L2</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.tensor</code></td>
 <td>是</td>
 <td>1D–5D tensor copy</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.reduce.async.bulk.tensor</code></td>
 <td>是</td>
 <td>tensor store + reduction</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.prefetch.tensor</code></td>
 <td>是</td>
 <td>tensor region 预取到 L2</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cp.async.bulk.commit_group</code></td>
 <td>间接</td>
 <td>提交当前线程的 bulk-group 操作</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>cp.async.bulk.wait_group</code></td>
 <td>间接</td>
 <td>等待 bulk async-groups</td>
 <td>PTX 8.0 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensormap.replace</code></td>
 <td>修改 descriptor</td>
 <td>修改 tiled descriptor 字段</td>
 <td>PTX 8.3 / <code>sm_90a</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>tensormap.cp_fenceproxy</code></td>
 <td>descriptor copy + proxy release</td>
 <td>将 shared 中修改后的 128 B descriptor 复制到 global 并发布给 tensormap proxy</td>
 <td>PTX 8.3 / <code>sm_90</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>fence.proxy.tensormap::generic</code></td>
 <td>descriptor proxy fence</td>
 <td>在 generic proxy 与 tensormap proxy 之间建立定向顺序</td>
@@ -362,29 +362,29 @@ prefetch.param.tensormap [a];</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>取值或类型</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>prefetch</code></td>
 <td>opcode</td>
 <td>发出缓存预取提示，不产生程序可见的 tensor 数据结果</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.const</code> / <code>.param</code></td>
 <td>descriptor state space</td>
 <td>Hopper PTX 8.0 tensor map 可位于 constant space 或 entry parameter space</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.tensormap</code></td>
 <td>object class</td>
 <td>指明预取对象是供后续 tensor bulk instruction 使用的 tensor map</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>[a]</code></td>
 <td>descriptor address</td>
 <td>tensor-map object 的地址</td>
@@ -411,69 +411,69 @@ cp.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>取值或类型</th>
 <th>含义与限制</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dst</code></td>
 <td><code>.shared::cluster</code> / <code>.global</code></td>
 <td>目标 state space</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.src</code></td>
 <td><code>.global</code> / <code>.shared::cta</code></td>
 <td>源 state space</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.mbarrier::complete_tx::bytes</code></td>
 <td>completion modifier</td>
 <td>copy 完成时按实际 byte count 更新 <code>[mbar]</code>；用于 global→shared 和 CTA→remote CTA shared</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.bulk_group</code></td>
 <td>completion modifier</td>
 <td>选择发起线程私有的 bulk async-group 完成机制；随后由同一线程执行 <code>commit_group</code> 和 <code>wait_group</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.multicast::cluster</code></td>
 <td>optional modifier</td>
 <td>global 数据写入 <code>ctaMask</code> 选中的多个 CTA 的相同 shared offset，并向对应 mbarrier 发送完成通知</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.L2::cache_hint</code></td>
 <td>optional modifier</td>
 <td>表示末尾存在 64-bit <code>cache-policy</code> operand</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>[dstMem]</code></td>
 <td>address</td>
 <td>目标地址；shared→shared 时必须映射到 cluster 中另一 CTA</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>[srcMem]</code></td>
 <td>address</td>
 <td>源地址</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>size</code></td>
 <td>32-bit byte count</td>
 <td>必须为 16 B 的倍数</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>[mbar]</code></td>
 <td>shared-memory mbarrier address</td>
 <td>mbarrier completion object</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>ctaMask</code></td>
 <td>16 bit</td>
 <td>bit <code>i</code> 对应 cluster 中 CTA rank <code>i</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cache-policy</code></td>
 <td>64 bit</td>
 <td>cache eviction policy hint，不改变内存一致性语义</td>
@@ -493,24 +493,24 @@ cp.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th><code>.dst.src</code> 组合</th>
 <th>实际方向</th>
 <th>地址含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.shared::cluster.global</code></td>
 <td>global → shared</td>
 <td><code>dstMem</code> 指向 cluster 内某个 CTA 的 shared memory，<code>srcMem</code> 指向 global memory</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.shared::cluster.shared::cta</code></td>
 <td>shared → shared</td>
 <td><code>srcMem</code> 位于当前 CTA 的 shared memory；<code>dstMem</code> 必须指向 cluster 内另一个 CTA 的 shared memory</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.global.shared::cta</code></td>
 <td>shared → global</td>
 <td><code>srcMem</code> 位于当前 CTA 的 shared memory，<code>dstMem</code> 指向 global memory</td>
@@ -550,7 +550,7 @@ cp.reduce.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}.add.noftz.ty
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或形式</th>
 <th>取值</th>
 <th>变化类型</th>
@@ -558,31 +558,31 @@ cp.reduce.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}.add.noftz.ty
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dst/.src</code></td>
 <td><code>.shared::cluster.shared::cta</code> / <code>.global.shared::cta</code></td>
 <td>改动</td>
 <td>source 固定为当前 CTA 的 <code>.shared::cta</code>；只保留 shared→remote shared 和 shared→global，不再支持 global→shared</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.redOp</code></td>
 <td><code>.add</code>、<code>.min</code>、<code>.max</code>、<code>.inc</code>、<code>.dec</code>、<code>.and</code>、<code>.or</code>、<code>.xor</code></td>
 <td>新增</td>
 <td>指定 source element 与对应 destination element 之间执行的 inline reduction</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.type</code></td>
 <td>按 destination 和 <code>.redOp</code> 受限</td>
 <td>新增</td>
 <td>定义每个 reduction element 的类型</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.noftz</code></td>
 <td>FP16/BF16 add 的规定形式</td>
 <td>新增</td>
 <td>保留 subnormal input/result，不执行 flush-to-zero</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.multicast::cluster</code> / <code>ctaMask</code></td>
 <td>—</td>
 <td>删除</td>
@@ -598,29 +598,29 @@ cp.reduce.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}.add.noftz.ty
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th><code>.redOp</code></th>
 <th><code>.global</code> destination 的 <code>.type</code></th>
 <th><code>.shared::cluster</code> destination 的 <code>.type</code></th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.add</code></td>
 <td><code>.u32</code>、<code>.s32</code>、<code>.u64</code>、<code>.f32</code>、<code>.f64</code>、<code>.f16</code>、<code>.bf16</code></td>
 <td><code>.u32</code>、<code>.s32</code>、<code>.u64</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.min</code> / <code>.max</code></td>
 <td><code>.u32</code>、<code>.s32</code>、<code>.u64</code>、<code>.s64</code>、<code>.f16</code>、<code>.bf16</code></td>
 <td><code>.u32</code>、<code>.s32</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.inc</code> / <code>.dec</code></td>
 <td><code>.u32</code></td>
 <td><code>.u32</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.and</code> / <code>.or</code> / <code>.xor</code></td>
 <td><code>.b32</code>、<code>.b64</code></td>
 <td><code>.b32</code></td>
@@ -637,39 +637,39 @@ cp.reduce.async.bulk.global.shared::cta.bulk_group{.L2::cache_hint}.add.noftz.ty
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>取值或类型</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.L2</code></td>
 <td>fixed、必选</td>
 <td>指令只支持将数据预取到 L2；不存在省略 <code>.L2</code> 或改为 <code>.L1</code> 的形式</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.global</code></td>
 <td>fixed、必选</td>
 <td>source 固定为 global memory</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.L2::cache_hint</code></td>
 <td>optional</td>
 <td>表示指令末尾提供 <code>cache-policy</code>；不改变预取目标仍为 L2</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>[srcMem]</code></td>
 <td>global address</td>
 <td>待预取区域的起始地址，必须 16 B 对齐</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>size</code></td>
 <td>32-bit byte count</td>
 <td>待预取的 byte 数，必须为 16 B 的倍数</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>cache-policy</code></td>
 <td>opaque 64-bit value</td>
 <td>由通用 cache-policy 机制提供的 L2 eviction hint；仅在指定 <code>.L2::cache_hint</code> 时出现</td>
@@ -695,7 +695,7 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或形式</th>
 <th>取值或类型</th>
 <th>变化类型</th>
@@ -703,49 +703,49 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dim</code></td>
 <td><code>.1d</code>–<code>.5d</code></td>
 <td>新增</td>
 <td>指定本次 tensor operation 的维度，也决定 <code>tensorCoords</code> 长度</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.dst/.src</code></td>
 <td>load：<code>.shared::cluster.global</code>；store：<code>.global.shared::cta</code></td>
 <td>改动</td>
 <td>只保留 global→shared 和 shared→global，不再支持 shared→shared</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.load_mode</code></td>
 <td>load：<code>.tile</code> / <code>.im2col</code>；store：<code>.tile</code> / <code>.im2col_no_offs</code></td>
 <td>新增</td>
 <td>指定 tensor traversal mode；省略时默认为 <code>.tile</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>tensorMap</code></td>
 <td>generic descriptor address</td>
 <td>新增</td>
 <td>PTX 8.0 中指向 <code>.param</code> 或 <code>.const</code> 中的 128-B tensor map，由其提供 global base address、shape、stride、元素类型和布局策略</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>tensorCoords</code></td>
 <td><code>.s32</code> vector，长度=<code>dim</code></td>
 <td>新增</td>
 <td>load 时给出 bounding box 在 global tensor 中的起始坐标；store 时给出写回坐标</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>im2colOffsets</code></td>
 <td><code>.u16</code> vector，长度=<code>dim-2</code></td>
 <td>新增</td>
 <td>仅 <code>.im2col</code> load 使用，动态偏移 W/H/D filter base</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>global 侧 <code>[srcMem]</code> / <code>[dstMem]</code></td>
 <td>—</td>
 <td>删除</td>
 <td>global 位置改由 <code>tensorMap</code> 和 <code>tensorCoords</code> 表达</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>size</code></td>
 <td>—</td>
 <td>删除</td>
@@ -767,7 +767,7 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或形式</th>
 <th>取值或类型</th>
 <th>变化类型</th>
@@ -775,19 +775,19 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>数据方向</td>
 <td><code>.global.shared::cta</code></td>
 <td>收窄</td>
 <td>只保留 shared memory → global memory，不支持 global memory → shared memory</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.redOp</code></td>
 <td><code>.add/.min/.max/.inc/.dec/.and/.or/.xor</code></td>
 <td>新增</td>
 <td>在 tensor store 的基础上指定写入 global memory 时执行的 reduction 操作</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>元素类型限制</td>
 <td>取决于 <code>.redOp</code></td>
 <td>新增约束</td>
@@ -798,29 +798,29 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 <p><code>.redOp</code> 的种类和操作含义与 2.2.4 相同，但元素类型不写在 opcode 中，而由 <code>tensorMap</code> 指定。相对 2.2.4 的非 tensor reduction，合法类型组合变化如下：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th><code>.redOp</code></th>
 <th><code>tensorMap</code> 元素类型</th>
 <th>相对 2.2.4 的变化</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.add</code></td>
 <td><code>.u32/.s32/.u64/.f32/.f16/.bf16</code></td>
 <td>不再支持 <code>.f64</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.min/.max</code></td>
 <td><code>.u32/.s32/.u64/.s64/.f16/.bf16</code></td>
 <td>不变</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.inc/.dec</code></td>
 <td><code>.u32</code></td>
 <td>不变</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.and/.or/.xor</code></td>
 <td><code>.b32/.b64</code></td>
 <td>不变</td>
@@ -841,7 +841,7 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段或操作数</th>
 <th>取值或类型</th>
 <th>变化类型</th>
@@ -849,31 +849,31 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.dim</code></td>
 <td><code>.1d</code>–<code>.5d</code></td>
 <td>新增</td>
 <td>指定 global tensor 的维度</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.load_mode</code></td>
 <td><code>.tile/.im2col</code></td>
 <td>新增</td>
 <td>指定以普通 tile 或 im2col 方式解释预取区域</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>[srcMem], size</code></td>
 <td>—</td>
 <td>替换</td>
 <td>不再用线性起始地址和字节数直接描述区域</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>[tensorMap, tensorCoords]</code></td>
 <td>descriptor address + <code>.s32[dim]</code></td>
 <td>新增</td>
 <td>descriptor 给出 tensor 布局和 box shape，坐标给出预取区域的起点</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>im2colOffsets</code></td>
 <td><code>.u16[dim-2]</code></td>
 <td>条件新增</td>
@@ -891,21 +891,21 @@ cp.async.bulk.tensor.dim.global.shared::cta{.load_mode}.bulk_group{.L2::cache_hi
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>条件</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>由当前线程发起</td>
 <td>bulk async-group 是 per-thread 的，不能提交其他线程发起的操作</td>
 </tr>
-<tr class="even">
+<tr>
 <td>使用 <code>.bulk_group</code> completion</td>
 <td>使用 mbarrier completion 的操作不属于 bulk async-group</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>尚未被此前的 <code>commit_group</code> 提交</td>
 <td>每个操作只能进入一个 group</td>
 </tr>
@@ -923,19 +923,19 @@ cp.async.bulk.wait_group.read N;</code></pre>
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>指令形式</th>
 <th>对被等待 group 的完成要求</th>
 <th>返回后能够安全进行的操作</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>wait_group N</code></td>
 <td>source read 完成、destination write 完成，并且这些 write 对执行等待的线程可见</td>
 <td>可以复用 source，也可以由当前线程消费 destination</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>wait_group.read N</code></td>
 <td>只要求 source read 完成</td>
 <td>可以提前复用 source；不能据此认为 destination write 已完成或可见</td>
@@ -964,7 +964,7 @@ tensormap.replace.mode.field3{.ss}.b1024.type [addr], new_val;
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段类别</th>
 <th>可修改字段</th>
 <th>操作数形式</th>
@@ -972,19 +972,19 @@ tensormap.replace.mode.field3{.ss}.b1024.type [addr], new_val;
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.field1</code></td>
 <td><code>.global_address/.rank</code></td>
 <td><code>[addr], new_val</code></td>
 <td><code>global_address</code> 使用 <code>.b64</code>；<code>rank</code> 使用 <code>.b32</code>，且 <code>new_val = 实际 rank - 1</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.field2</code></td>
 <td><code>.box_dim/.global_dim/.global_stride/.element_stride</code></td>
 <td><code>[addr], ord, new_val</code></td>
 <td><code>global_stride</code> 使用 <code>.b64</code>，其余使用 <code>.b32</code>；<code>ord</code> 指定要修改的维度</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.field3</code></td>
 <td><code>.elemtype/.interleave_layout/.swizzle_mode/.fill_mode</code></td>
 <td><code>[addr], new_val</code></td>
@@ -999,29 +999,29 @@ tensormap.replace.mode.field3{.ss}.b1024.type [addr], new_val;
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.tile</code></td>
 <td>固定的 descriptor mode；Hopper 版本不支持修改 im2col descriptor</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.ss</code></td>
 <td>descriptor 位于 <code>.global</code>、<code>.shared::cta</code>；省略时使用 generic addressing</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.b1024</code></td>
 <td>操作对象是完整的 1024-bit opaque tensor map，即使指令只替换其中一个字段</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>addr</code></td>
 <td>descriptor 地址</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>ord</code></td>
 <td><code>.field2</code> 数组字段的维度序号，必须落在该字段实际元素数内；一般最大为 4，<code>global_stride</code> 的 <code>ord</code> 最大为 <code>rank - 2</code></td>
 </tr>
@@ -1034,25 +1034,25 @@ tensormap.replace.mode.field3{.ss}.b1024.type [addr], new_val;
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th><code>.field3</code></th>
 <th><code>new_val</code> 映射</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.elemtype</code></td>
 <td>0=<code>u8</code>，1=<code>u16</code>，2=<code>u32</code>，3=<code>s32</code>，4=<code>u64</code>，5=<code>s64</code>，6=<code>f16</code>，7=<code>f32</code>，8=<code>f32.ftz</code>，9=<code>f64</code>，10=<code>bf16</code>，11=<code>tf32</code>，12=<code>tf32.ftz</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.interleave_layout</code></td>
 <td>0=none，1=16 B，2=32 B</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.swizzle_mode</code></td>
 <td>0=none，1=32 B，2=64 B，3=128 B</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.fill_mode</code></td>
 <td>0=zero fill，1=OOB-NaN fill</td>
 </tr>
@@ -1084,19 +1084,19 @@ fence.proxy.tensormap::generic.acquire.scope [addr], 128;
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>descriptor 的修改位置</th>
 <th>release 操作</th>
 <th>实际效果</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>global memory</td>
 <td><code>fence.proxy.tensormap::generic.release.scope</code></td>
 <td>不复制数据，只把此前对 global descriptor 的 generic 写入发布给 tensormap proxy</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CTA shared memory</td>
 <td><code>tensormap.cp_fenceproxy...release...</code></td>
 <td>将完整 128 B descriptor 从 shared::cta 复制到 global，并在复制后执行 proxy release</td>
@@ -1110,41 +1110,41 @@ fence.proxy.tensormap::generic.acquire.scope [addr], 128;
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>字段</th>
 <th>含义与限制</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>.tensormap::generic</code></td>
 <td>建立从 generic proxy 到 tensormap proxy 的单向顺序</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.release/.acquire</code></td>
 <td>release 发布 descriptor 写入；address-scoped acquire 使后续 tensormap 访问按该顺序观察该 descriptor</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.scope</code></td>
 <td>可以直接观察该同步效果的线程范围</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.global.shared::cta</code></td>
 <td>fused 指令固定从 CTA shared memory 复制到 global memory</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>.sync</code></td>
 <td>执行线程等待到 warp 内所有线程都执行该指令后再继续</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>.aligned</code></td>
 <td>warp 内所有线程必须执行相同的指令；若位于分支中，各线程必须对条件作出一致判断</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>[dst]/[src]</code></td>
 <td>分别是 non-generic global 地址和 non-generic shared::cta 地址</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>size</code></td>
 <td><code>tensormap.cp_fenceproxy</code> 的合法值固定为 128 B；对完整 descriptor 执行 acquire 时同样使用 128 B</td>
 </tr>

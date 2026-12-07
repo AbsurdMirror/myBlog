@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>NVIDIA TMA（一）：产品迭代与 TMA 概述 · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
 <body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
-<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/01-overview.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
-<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第一章nvidia-产品迭代与-tma-概述">第一章：NVIDIA 产品迭代与 TMA 概述</h1>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/01-overview.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="第一章nvidia-产品迭代与-tma-概述">第一章：NVIDIA 产品迭代与 TMA 概述</h1>
 <blockquote>
 <p>调研截止：2026-10-12<br />
 本文是 <a href="index.html">NVIDIA TMA 调研系列</a> 第一章；引用编号见<a href="references.html">参考资料索引</a>。下一篇：<a href="02-hopper-ptx.html">Hopper 第一代 TMA 的 PTX 设计</a>。</p>
@@ -22,29 +22,29 @@
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>术语</th>
 <th>本文中的含义</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>TMA</td>
 <td>整体硬件加速机制及其对外能力</td>
 </tr>
-<tr class="even">
+<tr>
 <td>bulk asynchronous copy</td>
 <td>不使用 tensor map 的一维连续大粒度异步拷贝</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>bulk-tensor asynchronous copy</td>
 <td>使用 tensor map 的一至五维张量异步拷贝</td>
 </tr>
-<tr class="even">
+<tr>
 <td>tensor map / TMA descriptor</td>
 <td>描述全局张量及其 TMA 访问属性的不透明对象</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>TMA unit / engine</td>
 <td>官方架构资料所称的异步拷贝硬件单元；内部结构留待后续硬件实现分析</td>
 </tr>
@@ -78,21 +78,21 @@
 <col style="width: 50%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>层级</th>
 <th>判定条件</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>产品扩展</td>
 <td>新产品沿用既有 Compute Capability 或既有 TMA 接口，主要变化发生在容量、带宽或系统形态</td>
 </tr>
-<tr class="even">
+<tr>
 <td>功能阶段</td>
 <td>PTX 或官方架构资料给出新的 TMA 对外能力，且适用 target 可以确定</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>硬件实现代际</td>
 <td>SASS、微架构资料或性能实验显示执行单元、数据路径、队列或吞吐机制发生实质变化</td>
 </tr>
@@ -134,7 +134,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>时间</th>
 <th>节点</th>
 <th>对 TMA 的意义</th>
@@ -142,73 +142,73 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>2020</td>
 <td>Ampere A100，CC 8.0</td>
 <td><code>cp.async</code> 与 split arrive/wait barrier 构成直接技术前身</td>
 <td>[S006][S007]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2022-03-22</td>
 <td>Hopper/H100 发布</td>
 <td>NVIDIA 首次公开 TMA unit、descriptor 地址生成和 1D–5D 搬运</td>
 <td>[S002][S014]</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2022-09-20</td>
 <td>H100 宣布 full production</td>
 <td>Hopper TMA 进入量产产品阶段</td>
 <td>[S014]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2022-10</td>
 <td>CUDA 11.8、PTX 7.8</td>
 <td>工具链支持 Hopper/<code>sm_90</code>；PTX 已建立 cluster 等基础设施</td>
 <td>[S013]</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2022-12</td>
 <td>CUDA 12.0、PTX 8.0</td>
 <td>public PTX 发布 bulk/TMA 操作族，Driver API 提供 tensor map 管理</td>
 <td>[S004][S005][S012][S024]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2023-11</td>
 <td>H200 发布</td>
 <td>Hopper 产品扩展到 HBM3e、更高容量和带宽</td>
 <td>[S011][S015]</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2024-03</td>
 <td>B200/GB200 发布</td>
 <td>Blackwell 数据中心产品节点，官方产品表映射为 CC 10.0</td>
 <td>[S011][S016]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2024-05，CUDA 12.5</td>
 <td>Programming Guide 新增系统化的 TMA 章节</td>
 <td>高层 CUDA C++ 文档集中说明 TMA 用法</td>
 <td>[S008]</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>PTX 8.6–8.8</td>
 <td>Blackwell 相关 target 与 TMA 扩展</td>
 <td>增加 CTA-local destination、copy mask、gather/scatter 和 family-specific target 等能力</td>
 <td>[S018]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>2025-03</td>
 <td>B300/GB300 发布</td>
 <td>Blackwell Ultra 产品节点，官方产品表映射为 CC 10.3</td>
 <td>[S011][S017]</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>2026-01 至 03</td>
 <td>Rubin 发布并宣布 full production</td>
 <td>官方公开 enhanced TMA 与 inline descriptor update</td>
 <td>[S020][S021]</td>
 </tr>
-<tr class="even">
+<tr>
 <td>PTX 9.4</td>
 <td>descriptor override 等新表达</td>
 <td>公开 global address 与 descriptor attribute override，以及新的缓存优先级控制</td>
@@ -226,49 +226,49 @@
 <col style="width: 30%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>产品</th>
 <th style="text-align: right;">Compute Capability</th>
 <th>本章分类</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>A100、A30</td>
 <td style="text-align: right;">8.0</td>
 <td><code>cp.async</code> 前代基线</td>
 </tr>
-<tr class="even">
+<tr>
 <td>H100、H200、GH200 GPU</td>
 <td style="text-align: right;">9.0</td>
 <td>Hopper 首代 TMA 产品族</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>B200、GB200</td>
 <td style="text-align: right;">10.0</td>
 <td>Blackwell 数据中心功能扩展节点</td>
 </tr>
-<tr class="even">
+<tr>
 <td>B300、GB300</td>
 <td style="text-align: right;">10.3</td>
 <td>Blackwell Ultra 产品与 target 扩展节点</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Jetson T4000、T5000</td>
 <td style="text-align: right;">11.0</td>
 <td>独立产品分支，按 <code>sm_110</code> 目标核对能力</td>
 </tr>
-<tr class="even">
+<tr>
 <td>RTX PRO Blackwell、GeForce RTX 50 系列</td>
 <td style="text-align: right;">12.0</td>
 <td>Blackwell workstation/consumer 分支</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>GB10 / DGX Spark</td>
 <td style="text-align: right;">12.1</td>
 <td><code>sm_120</code> family 的后续产品分支</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Rubin GPU</td>
 <td style="text-align: right;">产品表尚未给出 CC 映射</td>
 <td>官方已确认 enhanced TMA</td>
@@ -322,44 +322,44 @@
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>维度</th>
 <th>Ampere <code>cp.async</code></th>
 <th>Hopper TMA</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>单条操作的描述粒度</td>
 <td>每线程 4/8/16 B</td>
 <td>单线程可描述大块或整个 tile</td>
 </tr>
-<tr class="even">
+<tr>
 <td>地址生成</td>
 <td>线程计算各项地址并遍历区域</td>
 <td>硬件依据 tensor map 与坐标生成地址</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>形状表达</td>
 <td>小粒度一维 global-to-shared</td>
 <td>连续块与 1D–5D tensor mode</td>
 </tr>
-<tr class="even">
+<tr>
 <td>传输路径</td>
 <td>global-to-shared</td>
 <td>global/shared 双向及 cluster shared 路径</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>布局与边界</td>
 <td>由线程代码组织</td>
 <td>tensor map 表达 stride、swizzle、OOB 等属性</td>
 </tr>
-<tr class="even">
+<tr>
 <td>发起方式</td>
 <td>多线程协作发出多条 copy</td>
 <td>一个被选中线程可提交 tile 级操作</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>完成机制</td>
 <td><code>cp.async</code> group、pipeline 或 barrier</td>
 <td>mbarrier 或 bulk async-group，取决于传输方向和变体</td>
@@ -430,7 +430,7 @@
 <col style="width: 25%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>阶段</th>
 <th>产品/目标</th>
 <th>对外能力基线或增量</th>
@@ -438,37 +438,37 @@
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>技术前身</td>
 <td>Ampere CC 8.0</td>
 <td>小粒度 global-to-shared <code>cp.async</code>，支持寄存器旁路和异步流水</td>
 <td>TMA 的直接前身</td>
 </tr>
-<tr class="even">
+<tr>
 <td>第一功能阶段</td>
 <td>Hopper H100/H200/GH200，CC 9.0</td>
 <td>bulk、1D–5D tensor copy、global/shared 双向传输、cluster copy、multicast、reduction、prefetch、布局属性和异步完成</td>
 <td>TMA 首次公开的硬件能力与编程基线</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Hopper 产品扩展</td>
 <td>H200、GH200</td>
 <td>HBM3e、容量、带宽及 CPU-GPU 系统形态变化</td>
 <td>沿用首代接口；性能差异待测</td>
 </tr>
-<tr class="even">
+<tr>
 <td>第二功能阶段</td>
 <td>Blackwell-era <code>sm_100/103/110/120/121</code> 目标</td>
 <td>CTA-local destination、byte mask、gather4/scatter4、新 swizzle 表达和 family-specific target</td>
 <td>公共 TMA 能力扩展；硬件实现代际待证</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Blackwell Ultra 产品扩展</td>
 <td>B300/GB300，CC 10.3</td>
 <td>产品与 target 节点</td>
 <td>归入 Blackwell 功能阶段；专属实现差异待证</td>
 </tr>
-<tr class="even">
+<tr>
 <td>第三功能阶段</td>
 <td>Rubin；具体 CC 映射待官方产品表确认</td>
 <td>inline descriptor update，global address 与 descriptor attribute override</td>
@@ -515,44 +515,44 @@
 <col style="width: 33%" />
 </colgroup>
 <thead>
-<tr class="header">
+<tr>
 <th>关键结论</th>
 <th>直接证据</th>
 <th>证据等级</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td>Hopper/H100 首次公开 TMA</td>
 <td>Hopper 架构文章与 H100 发布资料 [S002][S014]</td>
 <td>已确认</td>
 </tr>
-<tr class="even">
+<tr>
 <td>CC 9.0 是首个 TMA 架构基线</td>
 <td>CUDA Programming Guide 与 Hopper Tuning Guide [S001][S003]</td>
 <td>已确认</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>CUDA 12.0/PTX 8.0 首次公开 bulk/TMA PTX</td>
 <td>CUDA 12.0 Release Notes 与 PTX 8.0 [S004][S012][S024]</td>
 <td>已确认</td>
 </tr>
-<tr class="even">
+<tr>
 <td>H200/GH200 沿用 Hopper TMA 接口</td>
 <td>产品—CC 映射与 H200 产品资料 [S011][S015]</td>
 <td>已确认产品归属；实现性能待测</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Blackwell 出现 TMA 功能增量</td>
 <td>PTX 8.6–8.8 指令与 target 变更 [S018]</td>
 <td>已确认功能变化；硬件变化待证</td>
 </tr>
-<tr class="even">
+<tr>
 <td>Rubin 增加 inline descriptor update</td>
 <td>Rubin 架构文章与 PTX 9.4 [S021][S022]</td>
 <td>已确认</td>
 </tr>
-<tr class="odd">
+<tr>
 <td>Rubin 对应 CC 10.7/<code>sm_107</code></td>
 <td>PTX 特征和 family 表提供关联线索，产品表暂无映射 [S011][S022][S023]</td>
 <td>未确认</td>

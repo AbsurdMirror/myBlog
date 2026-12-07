@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>NVIDIA Swizzle 分析 · 图解技术笔记</title><link rel="stylesheet" href="../../_static/site.css?v=ad8b3e0d7f83"></head>
 <body><header class="topbar"><a class="brand" href="../../index.html">图解技术笔记</a><span class="topmeta">MODEL NOTES</span></header>
-<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/swizzle.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
-<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="nvidia-swizzle-分析">NVIDIA Swizzle 分析</h1>
+<aside class="sidebar"><p class="series-label">模型 · 算法 · 系统</p><strong>图解技术笔记</strong><p class="sidebar-note">结构与数学，逐层展开</p><details class="site-links" open><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><nav id="page-toc" aria-label="本页目录"></nav><div class="side-foot"><a href="https://github.com/AbsurdMirror/myBlog/blob/main/docs/hardware/nvidia-tma/swizzle.md">本页 Markdown</a> · <a href="https://github.com/AbsurdMirror/myBlog/tree/main">源码仓库</a></div></aside>
+<main><div class="edition"><span>TECHNICAL NOTES</span></div><details class="mobile-nav"><summary>文档目录</summary><a href="../../index.html">图解技术笔记</a><a href="index.html">NVIDIA Tensor Memory Accelerator 调研</a><a href="01-overview.html">NVIDIA TMA（一）：产品迭代与 TMA 概述</a><a href="02-hopper-ptx.html">NVIDIA TMA（二）：Hopper 第一代 TMA 的 PTX 设计</a><a href="03-blackwell-rubin-ptx.html">NVIDIA TMA（三）：Blackwell 与 Rubin 的 TMA PTX 演进</a><a href="04-hardware-design.html">NVIDIA TMA（四）：TMA 硬件设计</a><a href="address-generation.html">NVIDIA TMA：地址生成（Tile 与 Im2col）</a><a href="swizzle.html">NVIDIA Swizzle 分析</a><a href="references.html">NVIDIA TMA 调研参考资料索引</a><a href="../../models/deepseek-v4.1-flash/index.html">DeepSeek-V4.1-Flash 图解系列</a><a href="../../models/deepseek-v4.1-flash/02-layer0.html">Layer 0：从四路残差到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/03-layer1.html">Layer 1：从 Engram 写入到局部注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/04-layer2.html">Layer 2：从局部注意力到压缩稀疏注意力与 MoE</a><a href="../../models/deepseek-v4.1-flash/05-layer3-7.html">Layer 3～7：共享压缩 KV 的稀疏注意力与 MoE</a><a href="../../legacy/index.html">旧博客归档</a></details><article class="doc"><h1 id="nvidia-swizzle-分析">NVIDIA Swizzle 分析</h1>
 <h2 id="为什么需要-swizzle">为什么需要 Swizzle</h2>
 <p>Shared Memory 由 32 个 bank 组成，每个 bank 每周期可以提供 4 B 数据。连续的 16 B 数据会分布在四个相邻 bank 中，可以将其视为一个 bank group。</p>
 <p>TMA 将 Tensor 从 Global Memory 搬入 Shared Memory 后，Tensor Core 会按照特定的 operand layout，以 warp 或 warpgroup 为单位并行读取 SMEM。Global Memory 中的线性布局适合连续搬运，却不一定适合 Tensor Core 的跨行、分组读取。如果同一次内存事务中的多个访问落到同一 bank 的不同地址，就会发生 bank conflict，需要拆分处理。下面以跨行访问同一逻辑列的布局模型说明这种冲突。</p>
@@ -110,24 +110,24 @@ row 3    = 011
 <pre class="text"><code>target_atom =
 source_atom XOR row</code></pre>
 <p>对于本文讨论的普通二次幂 XOR 模式，设一行宽度为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mn>128</mn><mspace width="0.222em"></mspace><mi mathvariant="normal">B</mi></mrow><annotation encoding="application/x-tex">L=128\ \mathrm{B}</annotation></semantics></math>，Swizzle 位宽为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><msup><mn>2</mn><mi>s</mi></msup></mrow><annotation encoding="application/x-tex">S=2^s</annotation></semantics></math>，Atomicity 位宽为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>=</mo><msup><mn>2</mn><mi>a</mi></msup></mrow><annotation encoding="application/x-tex">A=2^a</annotation></semantics></math>。一个 Swizzle 包含 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mrow><mi>s</mi><mo>−</mo><mi>a</mi></mrow></msup><annotation encoding="application/x-tex">2^{s-a}</annotation></semantics></math> 个 Atomicity。对于 Shared Memory 绝对字节地址 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi></mrow><annotation encoding="application/x-tex">addr</annotation></semantics></math>，<code>atomid</code> 和 <code>rowid</code> 直接取自以下 bit 段；<code>32 B + 8 B flip</code> 还需要文末说明的块内交换：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>=</mo><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mrow><mo stretchy="true" form="prefix">[</mo><mi>s</mi><mo>−</mo><mn>1</mn><mo>:</mo><mi>a</mi><mo stretchy="true" form="postfix">]</mo></mrow></mrow><annotation encoding="application/x-tex">
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>=</mo><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mo stretchy="false" form="prefix">[</mo><mi>s</mi><mo>−</mo><mn>1</mn><mo>:</mo><mi>a</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">
 atomid=addr[s-1:a]
 </annotation></semantics></math></p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi><mo>=</mo><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mrow><mo stretchy="true" form="prefix">[</mo><mn>7</mn><mo>+</mo><mi>s</mi><mo>−</mo><mi>a</mi><mo>−</mo><mn>1</mn><mo>:</mo><mn>7</mn><mo stretchy="true" form="postfix">]</mo></mrow></mrow><annotation encoding="application/x-tex">
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi><mo>=</mo><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mo stretchy="false" form="prefix">[</mo><mn>7</mn><mo>+</mo><mi>s</mi><mo>−</mo><mi>a</mi><mo>−</mo><mn>1</mn><mo>:</mo><mn>7</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">
 rowid=addr[7+s-a-1:7]
 </annotation></semantics></math></p>
 <p>Swizzle 只改变 Atomicity 编号：</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mi>′</mi><mo>=</mo><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>⊕</mo><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><msup><mi>d</mi><mo>′</mo></msup><mo>=</mo><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>⊕</mo><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">
 atomid&#39;=atomid\oplus rowid
 </annotation></semantics></math></p>
-<p>目标地址保持其他 bit 不变，只用 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mi>′</mi></mrow><annotation encoding="application/x-tex">atomid&#39;</annotation></semantics></math> 替换原来的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">atomid</annotation></semantics></math> bit 段。</p>
-<p>以 <code>64 B Swizzle / 16 B Atomicity</code> 为例，一个 Swizzle 包含 4 个 Atomicity，<code>atomid=addr[5:4]</code>，<code>rowid=addr[8:7]</code>。当 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mo>=</mo><mn>0</mn><mi>x</mi><mn>190</mn></mrow><annotation encoding="application/x-tex">addr=0x190</annotation></semantics></math> 时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">atomid=1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">rowid=3</annotation></semantics></math>，因此 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mi>′</mi><mo>=</mo><mn>1</mn><mo>⊕</mo><mn>3</mn><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">atomid&#39;=1\oplus3=2</annotation></semantics></math>，目标地址为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>x</mi><mn>1</mn><mi>A</mi><mn>0</mn></mrow><annotation encoding="application/x-tex">0x1A0</annotation></semantics></math>。</p>
+<p>目标地址保持其他 bit 不变，只用 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><msup><mi>d</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">atomid&#39;</annotation></semantics></math> 替换原来的 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">atomid</annotation></semantics></math> bit 段。</p>
+<p>以 <code>64 B Swizzle / 16 B Atomicity</code> 为例，一个 Swizzle 包含 4 个 Atomicity，<code>atomid=addr[5:4]</code>，<code>rowid=addr[8:7]</code>。当 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>d</mi><mi>d</mi><mi>r</mi><mo>=</mo><mn>0</mn><mi>x</mi><mn>190</mn></mrow><annotation encoding="application/x-tex">addr=0x190</annotation></semantics></math> 时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">atomid=1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mi>o</mi><mi>w</mi><mi>i</mi><mi>d</mi><mo>=</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">rowid=3</annotation></semantics></math>，因此 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>t</mi><mi>o</mi><mi>m</mi><mi>i</mi><msup><mi>d</mi><mo>′</mo></msup><mo>=</mo><mn>1</mn><mo>⊕</mo><mn>3</mn><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">atomid&#39;=1\oplus3=2</annotation></semantics></math>，目标地址为 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>x</mi><mn>1</mn><mi>A</mi><mn>0</mn></mrow><annotation encoding="application/x-tex">0x1A0</annotation></semantics></math>。</p>
 <p><img src="assets/swizzle/02-layered-exchange-xor.svg?v=059339b73112" alt="从分层交换到 XOR 与 Shared Memory 地址位变换" /></p>
 <h2 id="nvidia-的-swizzle-定义">NVIDIA 的 Swizzle 定义</h2>
 <p>Hopper TMA 定义了四种基本模式：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>模式</th>
 <th style="text-align: right;">Swizzle 位宽</th>
 <th style="text-align: right;">Atomicity</th>
@@ -135,25 +135,25 @@ atomid&#39;=atomid\oplus rowid
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>NONE</code></td>
 <td style="text-align: right;">—</td>
 <td style="text-align: right;">—</td>
 <td style="text-align: right;">—</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>32B</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 <td style="text-align: right;"><code>16 B</code></td>
 <td style="text-align: right;">2</td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>64B</code></td>
 <td style="text-align: right;"><code>64 B</code></td>
 <td style="text-align: right;"><code>16 B</code></td>
 <td style="text-align: right;">4</td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>128B</code></td>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>16 B</code></td>
@@ -183,21 +183,21 @@ row 7：7 6 5 4 3 2 1 0</code></pre>
 <p>Swizzle pattern 的起始行由 Shared Memory 起始地址决定。三种模式的重复周期分别为：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th>模式</th>
 <th style="text-align: right;">Pattern 重复周期</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td><code>32B</code></td>
 <td style="text-align: right;"><code>256 B</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td><code>64B</code></td>
 <td style="text-align: right;"><code>512 B</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td><code>128B</code></td>
 <td style="text-align: right;"><code>1024 B</code></td>
 </tr>
@@ -207,25 +207,25 @@ row 7：7 6 5 4 3 2 1 0</code></pre>
 <p>后续 PTX 又为 <code>128 B Swizzle</code> 增加了不同 Atomicity：</p>
 <table>
 <thead>
-<tr class="header">
+<tr>
 <th style="text-align: right;">Swizzle 位宽</th>
 <th style="text-align: right;">Atomicity</th>
 </tr>
 </thead>
 <tbody>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>16 B</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>32 B</code></td>
 </tr>
-<tr class="odd">
+<tr>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>32 B + 8 B flip</code></td>
 </tr>
-<tr class="even">
+<tr>
 <td style="text-align: right;"><code>128 B</code></td>
 <td style="text-align: right;"><code>64 B</code></td>
 </tr>
