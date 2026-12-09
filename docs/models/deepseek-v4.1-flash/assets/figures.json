@@ -721,6 +721,26 @@
         "article_figure": 3,
         "updated": "2026-12-07"
       }
+    },
+    {
+      "id": "layer8-13-group-reuse",
+      "file": "27_layer2_13_group_reuse.png",
+      "sha256": "022da8c18c0b865c9578836f043141f51c361c68b66b3f0c730f02017cf831e0",
+      "bytes": 104142,
+      "width": 1425,
+      "height": 773,
+      "selection": "user-approved-python-api",
+      "semantic_review": "reviewed-against-fixed-reference",
+      "notes": [
+        "展示 Layer 2～7 与 Layer 8～13 的来源层和复用层对应关系。"
+      ],
+      "rendering": {
+        "tool": "tensor-python-api",
+        "source": "diagram-sources/layer2_13_loop_options.py",
+        "source_sha256": "8b7729c87a2768c314f20d882822b20c94641f909a0cc401ff6d77cb3e5e71be",
+        "article_figure": 1,
+        "updated": "2026-12-09"
+      }
     }
   ]
 }
